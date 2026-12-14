@@ -21,5 +21,13 @@ data class Music(
     /** 播放次数，仅播放记录接口返回 */
     @SerializedName("times") val times: Int = 0,
     /** 歌词（LRC 格式文本） */
-    @SerializedName("lyrics") val lyrics: String? = null
+    @SerializedName("lyrics") val lyrics: String? = null,
+    /** 歌曲总时长（秒）：由 getMusicDetail 返回，播放页据此显示总时长 */
+    @SerializedName("duration") val duration: Int? = null,
+    /** 是否需要 VIP 会员（1 是 / 0 否）：getMusicDetail 返回 */
+    @SerializedName("needVip") val needVip: Int? = null,
+    /** 试听地址（会员歌曲对非会员下发） */
+    @SerializedName("localPreviewUrl") val localPreviewUrl: String? = null,
+    /** 本次返回的 localPlayUrl 是否为试听地址（试听只有整首的一半长度） */
+    @SerializedName("isPreview") val isPreview: Boolean? = null
 )

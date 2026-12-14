@@ -256,9 +256,9 @@ class MusicCircleViewModel @Inject constructor(
      */
     fun playCircleMusic(circle: Circle): Boolean {
         val musicId = circle.musicAudioId ?: 0L
-        val playUrl = circle.musicLocalPlayUrl ?: circle.musicPlayUrl
-        if (musicId <= 0L || playUrl.isNullOrBlank()) {
-            _toastMessage.value = "该歌曲暂无可播放的地址"
+        // 播放地址统一由播放器的 getMusicDetail 获取，这里只校验有没有歌曲 id
+        if (musicId <= 0L) {
+            _toastMessage.value = "该动态没有关联歌曲"
             return false
         }
         val music = Music(

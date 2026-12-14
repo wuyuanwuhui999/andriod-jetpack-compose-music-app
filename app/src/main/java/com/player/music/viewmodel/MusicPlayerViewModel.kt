@@ -63,12 +63,16 @@ class MusicPlayerViewModel @Inject constructor(
 
     init {
         // 切歌时：写入播放记录 + 刷新收藏状态
+        // 按歌曲 id 去重：取详情回来后 currentMusic 会再发一次（同一首），不能重复记一条
         viewModelScope.launch {
-            player.currentMusic.collect { music ->
-                music ?: return@collect
-                refreshFavoriteStatus(music.id)
-                musicRepository.insertMusicRecord(music.id)
-            }
+            player.currentMusic
+                .map { it?.id }
+                .distinctUntilChanged()
+                .collect { musicId ->
+                    musicId ?: return@collect
+                    refreshFavoriteStatus(musicId)
+                    musicRepository.insertMusicRecord(musicId)
+                }
         }
         // 单曲循环：每完整播完一遍上报一次播放记录
         // （同一首歌循环时 currentMusic 不变，上面对它 collect 收不到，所以用播放轮次事件补上）

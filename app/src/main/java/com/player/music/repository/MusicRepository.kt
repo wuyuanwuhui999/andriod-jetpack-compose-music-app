@@ -134,6 +134,26 @@ class MusicRepository @Inject constructor(
     }
 
     /**
+     * 歌曲详情（播放地址 + 总时长）
+     * 列表接口不再返回 localPlayUrl / playUrl，播放前必须先调它；
+     * 返回的 localPlayUrl 已按会员身份处理（非会员听会员歌时是试听地址，并带 isPreview = true）
+     */
+    suspend fun getMusicDetail(musicId: Long): Result<Music> {
+        return try {
+            val response = apiService.getMusicDetail(musicId)
+            val body = response.body()
+            val data = body?.data
+            if (response.isSuccessful && body?.status == "SUCCESS" && data != null) {
+                Result.success(data)
+            } else {
+                Result.failure(Exception(body?.msg ?: "获取歌曲详情失败"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
      * 收藏夹里的歌曲列表（分页）
      * @param favoriteId 收藏夹ID
      */

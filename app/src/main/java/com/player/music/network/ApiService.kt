@@ -182,6 +182,17 @@ interface ApiService {
     ): Response<ApiResponse<List<Music>>>
 
     /**
+     * 歌曲详情（播放页用）
+     * 列表接口不返回播放地址，播放前用它取 localPlayUrl（会员为完整地址，非会员会员歌曲为试听地址）
+     * 以及总时长 duration（秒），duration 为空表示这首不可播放
+     * @param musicId 歌曲ID
+     */
+    @GET("/service/music/getMusicDetail")
+    suspend fun getMusicDetail(
+        @Query("musicId") musicId: Long
+    ): Response<ApiResponse<Music>>
+
+    /**
      * 播放记录（分页，含播放次数 times）
      */
     @GET("/service/music/getMusicRecord")

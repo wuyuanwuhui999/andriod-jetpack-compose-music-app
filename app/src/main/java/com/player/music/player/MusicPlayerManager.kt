@@ -3,6 +3,7 @@ package com.player.music.player
 import android.media.MediaPlayer
 import com.player.music.model.LoopMode
 import com.player.music.model.Music
+import com.player.music.repository.MusicRepository
 import com.player.music.utils.CommonUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +29,9 @@ import kotlin.random.Random
  * 播放页和首页的迷你播放器。
  */
 @Singleton
-class MusicPlayerManager @Inject constructor() {
+class MusicPlayerManager @Inject constructor(
+    private val musicRepository: MusicRepository
+) {
 
     companion object {
         /** 单曲循环回绕判定：上一帧位于最后 1.5 秒、当前帧位于最前 1.5 秒，视为开始新的一轮 */
@@ -81,6 +84,15 @@ class MusicPlayerManager @Inject constructor() {
     /** ticker 上一次采样到的播放位置（毫秒），用于识别单曲循环的回绕 */
     private var lastTickerPositionMs = 0
 
+    /** 正在请求歌曲详情（避免详情回来前重复触发播放/暂停） */
+    private var isLoadingDetail = false
+
+    /** 取详情/播放的协程，切歌时取消上一个 */
+    private var playJob: Job? = null
+
+    /** 连续跳过（无时长）的歌曲数量，全部跳过时停止，避免死循环 */
+    private var skipCount = 0
+
     /**
      * 播放一批歌曲（列表页点击某一首时调用）
      * @param list 播放列表
@@ -94,6 +106,11 @@ class MusicPlayerManager @Inject constructor() {
 
     /**
      * 播放列表中的第 index 首
+     *
+     * 列表接口不返回播放地址（localPlayUrl / playUrl 为空），所以播放前先调 getMusicDetail：
+     * - 用详情返回的 localPlayUrl 作为播放地址（会员歌曲对非会员下发的是试听地址，带 isPreview = true）
+     * - 用详情返回的 duration（秒）作为总时长，不再从音频文件读时长
+     * - duration 为空（<= 0）的歌曲直接跳过，播放下一首
      */
     fun playAt(index: Int, autoPlay: Boolean = true) {
         val list = _playlist.value
@@ -105,22 +122,86 @@ class MusicPlayerManager @Inject constructor() {
         _positionMs.value = 0
         _durationMs.value = 0
         lastTickerPositionMs = 0
+        isLoadingDetail = true
 
-        val url = CommonUtils.formatImageUrl(music.localPlayUrl)
-            ?: CommonUtils.formatImageUrl(music.playUrl)
+        // 切歌时取消上一次还没回来的详情请求
+        playJob?.cancel()
+        playJob = scope.launch {
+            val detail = musicRepository.getMusicDetail(music.id).getOrNull()
+            if (detail == null) {
+                isLoadingDetail = false
+                _isPlaying.value = false
+                _messages.tryEmit("获取歌曲详情失败，无法播放")
+                return@launch
+            }
 
-        if (url.isNullOrBlank()) {
-            _messages.tryEmit("该歌曲没有可播放的地址")
+            val durationSec = detail.duration ?: 0
+            if (durationSec <= 0) {
+                // 没有时长信息 → 跳过这首
+                isLoadingDetail = false
+                skipToNext(index)
+                return@launch
+            }
+
+            val url = CommonUtils.formatImageUrl(detail.localPlayUrl)
+                ?: CommonUtils.formatImageUrl(detail.playUrl)
+            if (url.isNullOrBlank()) {
+                isLoadingDetail = false
+                _isPlaying.value = false
+                _messages.tryEmit("该歌曲没有可播放的地址")
+                return@launch
+            }
+
+            // 把详情信息合并进当前歌曲：界面（封面/歌名/歌词/点赞）与时长都用详情的
+            val merged = music.copy(
+                localPlayUrl = detail.localPlayUrl,
+                localPreviewUrl = detail.localPreviewUrl,
+                playUrl = detail.playUrl,
+                duration = durationSec,
+                needVip = detail.needVip,
+                isPreview = detail.isPreview,
+                lyrics = detail.lyrics ?: music.lyrics,
+                isLike = detail.isLike
+            )
+            _currentMusic.value = merged
+            // 总时长取详情返回的 duration，不从音频文件里读
+            _durationMs.value = durationSec * 1000
+            skipCount = 0
+            isLoadingDetail = false
+            startPlayer(url = url, isPreview = merged.isPreview == true, autoPlay = autoPlay)
+        }
+    }
+
+    /**
+     * 跳过长歌曲（duration 为空）：顺移到下一首；若整张列表都没有可用时长则停止并提示
+     */
+    private fun skipToNext(fromIndex: Int) {
+        val total = _playlist.value.size
+        skipCount += 1
+        if (total <= 1 || skipCount >= total) {
+            skipCount = 0
+            _isPlaying.value = false
+            stopTicker()
+            _messages.tryEmit("播放列表里的歌曲都没有时长信息，无法播放")
             return
         }
+        val nextIndex = if (fromIndex < total - 1) fromIndex + 1 else 0
+        playAt(nextIndex)
+    }
 
+    /**
+     * 真正创建 MediaPlayer 并播放
+     * @param url 详情接口下发的播放地址（试听时为试听地址）
+     * @param isPreview 是否试听：试听只有总时长的一半，播完直接切下一首，不做单曲循环
+     */
+    private fun startPlayer(url: String, isPreview: Boolean, autoPlay: Boolean) {
         releasePlayer()
         try {
             val player = MediaPlayer().apply {
                 setDataSource(url)
                 setOnPreparedListener {
-                    _durationMs.value = it.duration.coerceAtLeast(0)
-                    it.isLooping = _loopMode.value == LoopMode.REPEAT
+                    // 试听歌曲不开启内部循环：播完要走 onCompletion → 下一首
+                    it.isLooping = !isPreview && _loopMode.value == LoopMode.REPEAT
                     if (autoPlay) {
                         it.start()
                         _isPlaying.value = true
@@ -128,10 +209,12 @@ class MusicPlayerManager @Inject constructor() {
                     }
                 }
                 setOnCompletionListener {
-                    if (_loopMode.value == LoopMode.REPEAT) {
+                    val preview = _currentMusic.value?.isPreview == true
+                    if (!preview && _loopMode.value == LoopMode.REPEAT) {
                         // MediaPlayer 的 isLooping 已处理，这里兜底重新播放
                         it.start()
                     } else {
+                        // 顺序/随机：下一首；试听歌曲：直接下一首
                         next(auto = true)
                     }
                 }
@@ -195,6 +278,8 @@ class MusicPlayerManager @Inject constructor() {
      */
     fun togglePlay() {
         val player = mediaPlayer ?: run {
+            // 详情还在请求中，等它回来即可，别重复发起播放
+            if (isLoadingDetail) return
             // 还没开始播放时，从当前列表第一首开始
             if (_playlist.value.isNotEmpty()) playAt(_playIndex.value)
             return
@@ -302,13 +387,14 @@ class MusicPlayerManager @Inject constructor() {
                     try {
                         if (player.isPlaying) {
                             val position = player.currentPosition
-                            val duration = player.duration
-                            if (duration > 0) _durationMs.value = duration
-                            val totalMs = if (duration > 0) duration else _durationMs.value
+                            // 界面总时长用详情返回的 duration（_durationMs 已在 playAt 里设好），
+                            // 这里只取音频真实长度用于判断单曲循环是否回绕
+                            val audioMs = player.duration
                             // 单曲循环：位置从尾部跳回开头 = 又播完一遍 → 上报一次播放记录
                             if (_loopMode.value == LoopMode.REPEAT &&
-                                totalMs > LOOP_END_THRESHOLD_MS + LOOP_START_THRESHOLD_MS &&
-                                lastTickerPositionMs >= totalMs - LOOP_END_THRESHOLD_MS &&
+                                _currentMusic.value?.isPreview != true &&
+                                audioMs > LOOP_END_THRESHOLD_MS + LOOP_START_THRESHOLD_MS &&
+                                lastTickerPositionMs >= audioMs - LOOP_END_THRESHOLD_MS &&
                                 position <= LOOP_START_THRESHOLD_MS
                             ) {
                                 _currentMusic.value?.let { _playRoundEvents.tryEmit(it) }
