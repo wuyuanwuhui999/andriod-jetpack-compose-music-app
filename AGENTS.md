@@ -222,6 +222,9 @@ adb logcat -s NetworkLog:* | grep -E "URL|Body"
 - AI 聊天：未做 Markdown/HTML 富文本渲染（只做轻量符号清理），歌单卡片无收藏/点赞，文档上传未做。
 - 收藏夹「重命名」：页面有编辑图标，但 Android 侧尚未封装 `updateFavoriteDirectory`，点击提示开发中。
 - 后端数据问题：`getModelList` 返回的模型 `type = online`，后端 `_create_chat_model` 不识别，AI 对话会返回 `Error: 不支持的模型类型 online`（服务端问题，与客户端无关）。
+- **会员（VIP）体系为遗留问题**：客户端未做会员套餐/开通/到期判断，也没有会员页、购买页、到期提醒。
+  当前处理方式：`getMusicDetail` 返回的 `localPlayUrl` 为空（说明是会员歌且当前用户不是会员）时，播放地址自动降级用 `localPreviewUrl`（试听地址），并标记 `isPreview=true`，
+  试听只有整首一半时长，播完直接下一首、也不参与单曲循环。后续接入会员时要改的就是这一处降级逻辑（判断到有效会员则应拿到完整地址）。
 
 ---
 

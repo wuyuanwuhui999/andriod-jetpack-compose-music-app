@@ -143,14 +143,26 @@ class MusicPlayerManager @Inject constructor(
                 return@launch
             }
 
-            val url = CommonUtils.formatImageUrl(detail.localPlayUrl)
-                ?: CommonUtils.formatImageUrl(detail.playUrl)
+            // 播放地址优先级：
+            // 1) localPlayUrl：完整地址（免费歌，或会员听会员歌）
+            // 2) localPreviewUrl：试听地址 —— localPlayUrl 为空说明这首要会员、当前用户不是会员
+            // 3) playUrl：兜底
+            val fullUrl = CommonUtils.formatImageUrl(detail.localPlayUrl)
+            val previewUrl = CommonUtils.formatImageUrl(detail.localPreviewUrl)
+            val usePreviewUrl = fullUrl.isNullOrBlank() && !previewUrl.isNullOrBlank()
+            val url = when {
+                !fullUrl.isNullOrBlank() -> fullUrl
+                !previewUrl.isNullOrBlank() -> previewUrl
+                else -> CommonUtils.formatImageUrl(detail.playUrl)
+            }
             if (url.isNullOrBlank()) {
                 isLoadingDetail = false
                 _isPlaying.value = false
                 _messages.tryEmit("该歌曲没有可播放的地址")
                 return@launch
             }
+            // 试听标记：接口给了 isPreview 就用接口的；localPlayUrl 为空自动降级到 localPreviewUrl 的也算试听
+            val isPreviewSong = detail.isPreview == true || usePreviewUrl
 
             // 把详情信息合并进当前歌曲：界面（封面/歌名/歌词/点赞）与时长都用详情的
             val merged = music.copy(
@@ -159,7 +171,7 @@ class MusicPlayerManager @Inject constructor(
                 playUrl = detail.playUrl,
                 duration = durationSec,
                 needVip = detail.needVip,
-                isPreview = detail.isPreview,
+                isPreview = isPreviewSong,
                 lyrics = detail.lyrics ?: music.lyrics,
                 isLike = detail.isLike
             )
@@ -168,7 +180,7 @@ class MusicPlayerManager @Inject constructor(
             _durationMs.value = durationSec * 1000
             skipCount = 0
             isLoadingDetail = false
-            startPlayer(url = url, isPreview = merged.isPreview == true, autoPlay = autoPlay)
+            startPlayer(url = url, isPreview = isPreviewSong, autoPlay = autoPlay)
         }
     }
 
