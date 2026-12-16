@@ -14,6 +14,7 @@ import com.player.music.model.InsertCommentRequest
 import com.player.music.model.InsertCircleRequest
 import com.player.music.model.InsertMusicRecordRequest
 import com.player.music.model.Music
+import com.player.music.model.UserVipInfo
 import com.player.music.model.MusicAuthor
 import com.player.music.model.MusicAuthorCategory
 import com.player.music.model.MusicCategory
@@ -191,6 +192,13 @@ interface ApiService {
     suspend fun getMusicDetail(
         @Query("musicId") musicId: Long
     ): Response<ApiResponse<Music>>
+
+    /**
+     * 当前登录用户的会员情况（我的页展示 VIP 标签 / 到期天数）
+     * 没有会员记录时 expireTime 为 null
+     */
+    @GET("/service/music/getUserVipInfo")
+    suspend fun getUserVipInfo(): Response<ApiResponse<UserVipInfo>>
 
     /**
      * 播放记录（分页，含播放次数 times）

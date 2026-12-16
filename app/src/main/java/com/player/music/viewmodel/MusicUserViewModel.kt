@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.player.music.model.FavoriteDirectory
 import com.player.music.model.Music
 import com.player.music.model.MusicAuthor
+import com.player.music.model.UserVipInfo
 import com.player.music.player.MusicPlayerManager
 import com.player.music.repository.MusicRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -69,6 +70,11 @@ class MusicUserViewModel @Inject constructor(
     private val _foldRecord = MutableStateFlow(false)
     val foldRecord: StateFlow<Boolean> = _foldRecord.asStateFlow()
 
+    // ============ 会员信息 ============
+    private val _vipInfo = MutableStateFlow<UserVipInfo?>(null)
+    /** 当前用户的会员情况（null 表示还没取到） */
+    val vipInfo: StateFlow<UserVipInfo?> = _vipInfo.asStateFlow()
+
     // ============ 通用状态 ============
     private val _isInitialLoading = MutableStateFlow(true)
     val isInitialLoading: StateFlow<Boolean> = _isInitialLoading.asStateFlow()
@@ -92,12 +98,27 @@ class MusicUserViewModel @Inject constructor(
     fun loadAll() {
         viewModelScope.launch {
             _isInitialLoading.value = true
+            loadVipInfoInternal()
             loadLikedInternal()
             loadRecordsInternal()
             loadAuthorsInternal()
             loadDirectoriesInternal()
             _isInitialLoading.value = false
         }
+    }
+
+    /**
+     * 获取会员信息（我的页头部 VIP 标签用）
+     */
+    private suspend fun loadVipInfoInternal() {
+        musicRepository.getUserVipInfo()
+            .onSuccess { _vipInfo.value = it }
+            .onFailure { /* 取不到会员信息不弹提示，头部按非会员展示 */ }
+    }
+
+    /** 刷新会员信息（下拉刷新 / 从购买等页面返回时可调用） */
+    fun refreshVipInfo() {
+        viewModelScope.launch { loadVipInfoInternal() }
     }
 
     // ============ 折叠开关 ============

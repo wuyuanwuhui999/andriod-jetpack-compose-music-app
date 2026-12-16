@@ -1,6 +1,7 @@
 package com.player.music.repository
 
 import com.player.music.model.Music
+import com.player.music.model.UserVipInfo
 import com.player.music.model.MusicAuthor
 import com.player.music.model.MusicAuthorCategory
 import com.player.music.model.Comment
@@ -127,6 +128,25 @@ class MusicRepository @Inject constructor(
                 )
             } else {
                 Result.failure(Exception(body?.msg ?: "获取分类音乐失败"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 当前登录用户的会员情况（我的页 VIP 标签用）
+     * 没有会员记录时返回对象里 expireTime 为 null
+     */
+    suspend fun getUserVipInfo(): Result<UserVipInfo> {
+        return try {
+            val response = apiService.getUserVipInfo()
+            val body = response.body()
+            val data = body?.data
+            if (response.isSuccessful && body?.status == "SUCCESS" && data != null) {
+                Result.success(data)
+            } else {
+                Result.failure(Exception(body?.msg ?: "获取会员信息失败"))
             }
         } catch (e: Exception) {
             Result.failure(e)

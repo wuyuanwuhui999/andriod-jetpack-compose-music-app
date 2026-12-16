@@ -3,6 +3,7 @@ package com.player.music.ui.page
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +56,7 @@ import com.player.music.model.FavoriteDirectory
 import com.player.music.model.Music
 import com.player.music.model.MusicAuthor
 import com.player.music.model.User
+import com.player.music.model.UserVipInfo
 import com.player.music.navigation.Screens
 import com.player.music.ui.components.Avatar
 import com.player.music.ui.components.AvatarSize
@@ -63,6 +65,10 @@ import com.player.music.ui.components.InputDialog
 import com.player.music.ui.components.MusicCover
 import com.player.music.ui.theme.Color
 import com.player.music.ui.theme.Dimens
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.ceil
 import com.player.music.viewmodel.MusicUserViewModel
 
 /**
@@ -79,6 +85,8 @@ fun MusicUserPage(
     viewModel: MusicUserViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
+    // 会员信息（头部 VIP 标签 / 剩余天数 / 过期天数）
+    val vipInfo by viewModel.vipInfo.collectAsState()
     val directories by viewModel.directories.collectAsState()
     val likedSongs by viewModel.likedSongs.collectAsState()
     val likedTotal by viewModel.likedTotal.collectAsState()
@@ -127,6 +135,7 @@ fun MusicUserPage(
         item(key = "user_info") {
             UserInfoCard(
                 user = currentUser,
+                vipInfo = vipInfo,
                 onEditClick = { navController.navigate(Screens.User.route) }
             )
         }
@@ -539,7 +548,21 @@ private sealed class PendingDelete {
  * 用户信息卡片：头像 + 昵称 + 个性签名 + 编辑入口
  */
 @Composable
-private fun UserInfoCard(user: User?, onEditClick: () -> Unit) {
+private fun UserInfoCard(
+    user: User?,
+    vipInfo: UserVipInfo?,
+    onEditClick: () -> Unit
+) {
+    // expireTime 为空 = 没有会员记录；早于当前时间 = 已过期（过期天数由前端算）
+    val expireMs = parseVipTimeMillis(vipInfo?.expireTime)
+    val nowMs = System.currentTimeMillis()
+    val hasVipRecord = expireMs > 0L
+    val isExpired = hasVipRecord && expireMs < nowMs
+    val expiredDays = if (isExpired) ceil((nowMs - expireMs) / VIP_DAY_MS.toDouble()).toInt() else 0
+    val remainingDays = if (hasVipRecord && !isExpired) {
+        ceil((expireMs - nowMs) / VIP_DAY_MS.toDouble()).toInt()
+    } else 0
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(Dimens.moduleBorderRadius),
@@ -556,12 +579,28 @@ private fun UserInfoCard(user: User?, onEditClick: () -> Unit) {
             Spacer(modifier = Modifier.width(Dimens.middleGap))
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = user?.username ?: user?.userAccount ?: "未登录",
-                    color = Color.Black,
-                    fontSize = Dimens.bigFontSize,
-                    fontWeight = FontWeight.Bold
-                )
+                // 用户名 + VIP 标签（激活态主色，已过期灰色）
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = user?.username ?: user?.userAccount ?: "未登录",
+                        color = Color.Black,
+                        fontSize = Dimens.bigFontSize,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (hasVipRecord) {
+                        VipTag(text = "VIP", active = !isExpired)
+                        VipTag(
+                            text = if (isExpired) "已过期${expiredDays}天" else "剩余${remainingDays}天",
+                            active = !isExpired
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(Dimens.smallGap))
                 Text(
                     text = user?.sign ?: "",
@@ -579,8 +618,61 @@ private fun UserInfoCard(user: User?, onEditClick: () -> Unit) {
                     .size(Dimens.middleIconSize)
                     .clickable { onEditClick() }
             )
+
+            // 购买图标：在编辑图标右边（购买功能暂未实现，点击暂无操作）
+            Spacer(modifier = Modifier.width(Dimens.smallGap))
+            Image(
+                painter = painterResource(R.drawable.icon_shop),
+                contentDescription = "购买会员",
+                modifier = Modifier.size(Dimens.middleIconSize)
+            )
         }
     }
+}
+
+/** 会员天数计算用的一天的毫秒数 */
+private const val VIP_DAY_MS = 24 * 60 * 60 * 1000L
+
+/**
+ * 解析会员到期时间（兼容 "2026-12-14T22:19:58" 与 "2026-12-14 22:19:58" 两种格式）
+ * @return 毫秒时间戳；为空或解析失败返回 0
+ */
+private fun parseVipTimeMillis(time: String?): Long {
+    if (time.isNullOrBlank()) return 0L
+    val patterns = listOf("yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd")
+    for (pattern in patterns) {
+        try {
+            val parser = SimpleDateFormat(pattern, Locale.getDefault())
+            parser.isLenient = false
+            val parsed = parser.parse(time.trim()) ?: continue
+            return Date(parsed.time).time
+        } catch (_: Exception) {
+            // 换下一种格式
+        }
+    }
+    return 0L
+}
+
+/**
+ * VIP 标签：圆角边框 + 同色文字；激活态用 primary，已过期用 gray
+ */
+@Composable
+private fun VipTag(text: String, active: Boolean) {
+    val color = if (active) Color.Primary else Color.Gray
+    Text(
+        text = text,
+        color = color,
+        fontSize = Dimens.vipTagFontSize,
+        maxLines = 1,
+        modifier = Modifier
+            .padding(start = Dimens.smallGap)
+            .border(
+                width = Dimens.borderSize,
+                color = color,
+                shape = RoundedCornerShape(Dimens.btnBorderRadius)
+            )
+            .padding(horizontal = Dimens.vipTagPaddingH, vertical = Dimens.vipTagPaddingV)
+    )
 }
 
 /**

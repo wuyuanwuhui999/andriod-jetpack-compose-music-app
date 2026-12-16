@@ -54,6 +54,10 @@ object Dimens {
     val emptyTipHeight = 60.dp
 
     // Font Sizes
+    // VIP 标签字号与内边距
+    val vipTagFontSize = 10.sp
+    val vipTagPaddingH = 4.dp
+    val vipTagPaddingV = 1.dp
     val normalFontSize = 14.sp
     val bigFontSize = 20.sp
 }
