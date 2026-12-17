@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,18 +27,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SwipeToDismiss
 import androidx.compose.material3.DismissValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDismissState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +78,7 @@ import com.player.music.ui.theme.Dimens
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.launch
 import kotlin.math.ceil
 import com.player.music.viewmodel.MusicUserViewModel
 
@@ -81,6 +88,7 @@ import com.player.music.viewmodel.MusicUserViewModel
  * 用户信息、我的收藏夹、我喜欢的歌曲、我关注的歌手、我最近播放的歌曲
  * 每个模块可折叠、可刷新，列表项支持左滑删除
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MusicUserPage(
     navController: NavHostController,
@@ -503,26 +511,34 @@ fun MusicUserPage(
         }
     }
 
-    // 会员套餐购买弹窗（网格展示套餐，底部「购买」下单）
+    // 会员套餐购买弹层（ModalBottomSheet：3 列套餐网格 + 底部「购买」按钮）
     if (showVipPackages) {
-        CustomAlertDialog(
-            title = "购买会员",
-            onDismiss = { showVipPackages = false },
-            onConfirm = {
-                // 下单成功后会弹「确认支付」弹窗，这里先关掉套餐弹窗
-                showVipPackages = false
-                viewModel.createVipOrder()
-            },
-            confirmText = if (vipOrdering) "下单中..." else "购买",
-            content = {
-                VipPackageContent(
-                    packages = vipPackages,
-                    loading = vipPackagesLoading,
-                    selectedId = selectedVipPackageId,
-                    onSelect = { viewModel.selectVipPackage(it) }
-                )
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val scope = rememberCoroutineScope()
+        // 收起弹层后再把状态置为 false，避免出现「弹层已经消失但状态还在」的跳变
+        val hideSheet: () -> Unit = {
+            scope.launch { sheetState.hide() }.invokeOnCompletion {
+                if (!sheetState.isVisible) showVipPackages = false
             }
-        )
+        }
+        ModalBottomSheet(
+            onDismissRequest = { showVipPackages = false },
+            sheetState = sheetState,
+            containerColor = Color.White
+        ) {
+            VipPackageSheet(
+                packages = vipPackages,
+                loading = vipPackagesLoading,
+                selectedId = selectedVipPackageId,
+                ordering = vipOrdering,
+                onSelect = { viewModel.selectVipPackage(it) },
+                onPurchase = {
+                    // 先收起弹层再下单；下单成功由 vipOrder 驱动「确认支付」弹窗
+                    hideSheet()
+                    viewModel.createVipOrder()
+                }
+            )
+        }
     }
 
     // 确认支付弹窗（下单成功后弹出，展示套餐名称 + 价格）
@@ -1057,5 +1073,63 @@ private fun VipPackageItem(
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
         )
+    }
+}
+
+/**
+ * 会员套餐购买弹层内容：标题 + 3 列套餐网格 + 底部「购买」按钮
+ */
+@Composable
+private fun VipPackageSheet(
+    packages: List<VipPackage>,
+    loading: Boolean,
+    selectedId: Int?,
+    ordering: Boolean,
+    onSelect: (Int) -> Unit,
+    onPurchase: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = Dimens.middleGap)
+            .padding(bottom = Dimens.middleGap)
+    ) {
+        Text(
+            text = "购买会员",
+            color = Color.Black,
+            fontSize = Dimens.bigFontSize,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(Dimens.middleGap))
+
+        VipPackageContent(
+            packages = packages,
+            loading = loading,
+            selectedId = selectedId,
+            onSelect = onSelect
+        )
+
+        Spacer(modifier = Modifier.height(Dimens.middleGap * 2))
+
+        Button(
+            onClick = onPurchase,
+            enabled = !ordering && packages.isNotEmpty(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(Dimens.btnHeight),
+            shape = RoundedCornerShape(Dimens.btnBorderRadius),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color.Primary,
+                contentColor = Color.White
+            )
+        ) {
+            Text(
+                text = if (ordering) "下单中..." else "购买",
+                fontSize = Dimens.normalFontSize
+            )
+        }
     }
 }
