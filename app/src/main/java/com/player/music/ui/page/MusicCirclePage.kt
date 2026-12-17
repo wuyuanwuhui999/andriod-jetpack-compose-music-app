@@ -320,7 +320,7 @@ private fun CircleItem(
                             .fillMaxWidth()
                             .background(
                                 color = Color.PageBackground,
-                                shape = RoundedCornerShape(Dimens.btnBorderRadius)
+                                shape = RoundedCornerShape(Dimens.bigBorderRadius)
                             )
                             .padding(vertical = Dimens.smallGap),
                         verticalAlignment = Alignment.CenterVertically
