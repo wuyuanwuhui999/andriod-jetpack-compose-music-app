@@ -1037,6 +1037,8 @@ private fun VipPackageItem(
 ) {
     Column(
         modifier = modifier
+            // 固定高度：描述长短不一也不会让三张卡片高度不同
+            .height(Dimens.vipPackageItemHeight)
             .clip(RoundedCornerShape(Dimens.moduleBorderRadius))
             .border(
                 width = if (selected) Dimens.strokeWidth else Dimens.borderSize,
@@ -1048,6 +1050,7 @@ private fun VipPackageItem(
             .padding(Dimens.smallGap),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Spacer(modifier = Modifier.height(Dimens.smallGap))
         Text(
             text = pkg.name ?: "",
             color = Color.Black,
@@ -1065,13 +1068,16 @@ private fun VipPackageItem(
             maxLines = 1
         )
         Spacer(modifier = Modifier.height(Dimens.middleGap))
+        // 描述区占满剩余高度，文字少也不会把卡片撑矮、文字多也不会把卡片撑高
         Text(
             text = pkg.description ?: "",
             color = Color.Secondary,
             fontSize = Dimens.vipTagFontSize,
-            maxLines = 3,
             overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
         )
     }
 }
@@ -1091,9 +1097,11 @@ private fun VipPackageSheet(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            // 固定弹层高度，避免套餐少时弹层太矮
+            .height(Dimens.vipSheetHeight)
             .navigationBarsPadding()
             .padding(horizontal = Dimens.middleGap)
-            .padding(bottom = Dimens.middleGap)
+            .padding(top = Dimens.smallGap, bottom = Dimens.middleGap)
     ) {
         Text(
             text = "购买会员",
@@ -1112,7 +1120,8 @@ private fun VipPackageSheet(
             onSelect = onSelect
         )
 
-        Spacer(modifier = Modifier.height(Dimens.middleGap * 2))
+        // 撑开剩余空间，让「购买」按钮始终贴在弹层底部
+        Spacer(modifier = Modifier.weight(1f))
 
         Button(
             onClick = onPurchase,

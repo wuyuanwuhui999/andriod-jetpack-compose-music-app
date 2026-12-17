@@ -54,6 +54,10 @@ object Dimens {
     val emptyTipHeight = 60.dp
 
     // Font Sizes
+    // 会员套餐弹层高度、套餐卡片固定高度（三张卡片等高）
+    val vipSheetHeight = 340.dp
+    val vipPackageItemHeight = 160.dp
+
     // VIP 标签字号与内边距
     val vipTagFontSize = 10.sp
     val vipTagPaddingH = 4.dp
