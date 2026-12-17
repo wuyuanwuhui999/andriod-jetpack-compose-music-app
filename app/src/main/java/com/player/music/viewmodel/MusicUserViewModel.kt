@@ -6,6 +6,8 @@ import com.player.music.model.FavoriteDirectory
 import com.player.music.model.Music
 import com.player.music.model.MusicAuthor
 import com.player.music.model.UserVipInfo
+import com.player.music.model.VipOrder
+import com.player.music.model.VipPackage
 import com.player.music.player.MusicPlayerManager
 import com.player.music.repository.MusicRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -75,6 +77,29 @@ class MusicUserViewModel @Inject constructor(
     /** 当前用户的会员情况（null 表示还没取到） */
     val vipInfo: StateFlow<UserVipInfo?> = _vipInfo.asStateFlow()
 
+    // ============ 会员购买（套餐列表 / 下单 / 支付） ============
+    private val _vipPackages = MutableStateFlow<List<VipPackage>>(emptyList())
+    val vipPackages: StateFlow<List<VipPackage>> = _vipPackages.asStateFlow()
+
+    private val _vipPackagesLoading = MutableStateFlow(false)
+    val vipPackagesLoading: StateFlow<Boolean> = _vipPackagesLoading.asStateFlow()
+
+    private val _selectedVipPackageId = MutableStateFlow<Int?>(null)
+    /** 当前选中的套餐 ID */
+    val selectedVipPackageId: StateFlow<Int?> = _selectedVipPackageId.asStateFlow()
+
+    private val _vipOrder = MutableStateFlow<VipOrder?>(null)
+    /** 已创建待支付的订单（非空时展示「确认支付」弹窗） */
+    val vipOrder: StateFlow<VipOrder?> = _vipOrder.asStateFlow()
+
+    private val _vipOrdering = MutableStateFlow(false)
+    /** 是否正在下单 */
+    val vipOrdering: StateFlow<Boolean> = _vipOrdering.asStateFlow()
+
+    private val _vipPaying = MutableStateFlow(false)
+    /** 是否正在支付 */
+    val vipPaying: StateFlow<Boolean> = _vipPaying.asStateFlow()
+
     // ============ 通用状态 ============
     private val _isInitialLoading = MutableStateFlow(true)
     val isInitialLoading: StateFlow<Boolean> = _isInitialLoading.asStateFlow()
@@ -119,6 +144,71 @@ class MusicUserViewModel @Inject constructor(
     /** 刷新会员信息（下拉刷新 / 从购买等页面返回时可调用） */
     fun refreshVipInfo() {
         viewModelScope.launch { loadVipInfoInternal() }
+    }
+
+    // ============ 会员购买 ============
+    /**
+     * 加载会员套餐列表（打开购买弹窗时调用）；默认选中推荐套餐，没有推荐就选第一个
+     */
+    fun loadVipPackages() {
+        viewModelScope.launch {
+            _vipPackagesLoading.value = true
+            musicRepository.getVipPackageList()
+                .onSuccess { list ->
+                    _vipPackages.value = list
+                    val current = _selectedVipPackageId.value
+                    if (current == null || list.none { it.id == current }) {
+                        _selectedVipPackageId.value =
+                            (list.firstOrNull { it.isRecommend == 1 } ?: list.firstOrNull())?.id
+                    }
+                }
+                .onFailure { _toastMessage.value = it.message ?: "获取会员套餐失败" }
+            _vipPackagesLoading.value = false
+        }
+    }
+
+    /** 选中套餐 */
+    fun selectVipPackage(packageId: Int) {
+        _selectedVipPackageId.value = packageId
+    }
+
+    /**
+     * 点击「购买」：先创建订单（待支付），成功后弹确认支付弹窗
+     */
+    fun createVipOrder() {
+        val packageId = _selectedVipPackageId.value ?: return
+        if (_vipOrdering.value) return
+        viewModelScope.launch {
+            _vipOrdering.value = true
+            musicRepository.createVipOrder(packageId)
+                .onSuccess { _vipOrder.value = it }
+                .onFailure { _toastMessage.value = it.message ?: "创建订单失败" }
+            _vipOrdering.value = false
+        }
+    }
+
+    /** 关闭确认支付弹窗（暂不支付） */
+    fun cancelVipOrder() {
+        _vipOrder.value = null
+    }
+
+    /**
+     * 确认支付（mock 支付）：成功后关闭弹窗提示，并重新拉取会员信息刷新 VIP 标签与剩余天数
+     */
+    fun payVipOrder() {
+        val orderNo = _vipOrder.value?.orderNo ?: return
+        if (_vipPaying.value) return
+        viewModelScope.launch {
+            _vipPaying.value = true
+            musicRepository.payVipOrder(orderNo)
+                .onSuccess {
+                    _vipOrder.value = null
+                    _toastMessage.value = "支付成功，会员已开通"
+                    loadVipInfoInternal()
+                }
+                .onFailure { _toastMessage.value = it.message ?: "支付失败" }
+            _vipPaying.value = false
+        }
     }
 
     // ============ 折叠开关 ============

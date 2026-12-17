@@ -15,6 +15,8 @@ import com.player.music.model.InsertCircleRequest
 import com.player.music.model.InsertMusicRecordRequest
 import com.player.music.model.Music
 import com.player.music.model.UserVipInfo
+import com.player.music.model.VipOrder
+import com.player.music.model.VipPackage
 import com.player.music.model.MusicAuthor
 import com.player.music.model.MusicAuthorCategory
 import com.player.music.model.MusicCategory
@@ -199,6 +201,31 @@ interface ApiService {
      */
     @GET("/service/music/getUserVipInfo")
     suspend fun getUserVipInfo(): Response<ApiResponse<UserVipInfo>>
+
+    /**
+     * 会员套餐列表（只返回上架套餐，按 sort 升序）
+     */
+    @GET("/service/music/getVipPackageList")
+    suspend fun getVipPackageList(): Response<ApiResponse<List<VipPackage>>>
+
+    /**
+     * 创建会员订单（待支付）
+     * @param packageId 套餐 ID
+     * @return 订单信息（含 orderNo），此时会员状态不变
+     */
+    @POST("/service/music/createVipOrder")
+    suspend fun createVipOrder(
+        @Query("packageId") packageId: Int
+    ): Response<ApiResponse<VipOrder>>
+
+    /**
+     * 支付会员订单（mock 支付，调用即成功并开通/续费会员）
+     * @param orderNo 订单号
+     */
+    @POST("/service/music/payVipOrder")
+    suspend fun payVipOrder(
+        @Query("orderNo") orderNo: String
+    ): Response<ApiResponse<VipOrder>>
 
     /**
      * 播放记录（分页，含播放次数 times）

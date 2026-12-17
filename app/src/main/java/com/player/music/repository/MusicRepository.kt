@@ -2,6 +2,8 @@ package com.player.music.repository
 
 import com.player.music.model.Music
 import com.player.music.model.UserVipInfo
+import com.player.music.model.VipOrder
+import com.player.music.model.VipPackage
 import com.player.music.model.MusicAuthor
 import com.player.music.model.MusicAuthorCategory
 import com.player.music.model.Comment
@@ -147,6 +149,60 @@ class MusicRepository @Inject constructor(
                 Result.success(data)
             } else {
                 Result.failure(Exception(body?.msg ?: "获取会员信息失败"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 会员套餐列表
+     */
+    suspend fun getVipPackageList(): Result<List<VipPackage>> {
+        return try {
+            val response = apiService.getVipPackageList()
+            val body = response.body()
+            val data = body?.data
+            if (response.isSuccessful && body?.status == "SUCCESS" && data != null) {
+                Result.success(data)
+            } else {
+                Result.failure(Exception(body?.msg ?: "获取会员套餐失败"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 创建会员订单（待支付），成功后返回订单号
+     */
+    suspend fun createVipOrder(packageId: Int): Result<VipOrder> {
+        return try {
+            val response = apiService.createVipOrder(packageId)
+            val body = response.body()
+            val data = body?.data
+            if (response.isSuccessful && body?.status == "SUCCESS" && data != null) {
+                Result.success(data)
+            } else {
+                Result.failure(Exception(body?.msg ?: "创建订单失败"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 支付会员订单（mock 支付）
+     */
+    suspend fun payVipOrder(orderNo: String): Result<VipOrder> {
+        return try {
+            val response = apiService.payVipOrder(orderNo)
+            val body = response.body()
+            val data = body?.data
+            if (response.isSuccessful && body?.status == "SUCCESS" && data != null) {
+                Result.success(data)
+            } else {
+                Result.failure(Exception(body?.msg ?: "支付失败"))
             }
         } catch (e: Exception) {
             Result.failure(e)

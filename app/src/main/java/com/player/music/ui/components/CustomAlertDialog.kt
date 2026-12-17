@@ -22,6 +22,8 @@ fun CustomAlertDialog(
     title: String,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
+    cancelText: String = "取消",
+    confirmText: String = "确定",
     content: @Composable () -> Unit
 ) {
     Box(
@@ -105,7 +107,7 @@ fun CustomAlertDialog(
                     )
                 ) {
                     Text(
-                        text = "取消",
+                        text = cancelText,
                         fontSize = Dimens.normalFontSize,
                     )
                 }
@@ -136,7 +138,7 @@ fun CustomAlertDialog(
                     )
                 ) {
                     Text(
-                        text = "确定",
+                        text = confirmText,
                         fontSize = Dimens.normalFontSize,
                     )
                 }

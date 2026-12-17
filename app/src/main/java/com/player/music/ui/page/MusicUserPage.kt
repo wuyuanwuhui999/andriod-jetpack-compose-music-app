@@ -41,12 +41,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -57,9 +59,11 @@ import com.player.music.model.Music
 import com.player.music.model.MusicAuthor
 import com.player.music.model.User
 import com.player.music.model.UserVipInfo
+import com.player.music.model.VipPackage
 import com.player.music.navigation.Screens
 import com.player.music.ui.components.Avatar
 import com.player.music.ui.components.AvatarSize
+import com.player.music.ui.components.CustomAlertDialog
 import com.player.music.ui.components.CustomAlertDialog
 import com.player.music.ui.components.InputDialog
 import com.player.music.ui.components.MusicCover
@@ -104,6 +108,14 @@ fun MusicUserPage(
     val toastMessage by viewModel.toastMessage.collectAsState()
 
     var showCreateDirectory by remember { mutableStateOf(false) }
+    // 会员购买相关状态
+    var showVipPackages by remember { mutableStateOf(false) }
+    val vipPackages by viewModel.vipPackages.collectAsState()
+    val vipPackagesLoading by viewModel.vipPackagesLoading.collectAsState()
+    val selectedVipPackageId by viewModel.selectedVipPackageId.collectAsState()
+    val vipOrder by viewModel.vipOrder.collectAsState()
+    val vipOrdering by viewModel.vipOrdering.collectAsState()
+    val vipPaying by viewModel.vipPaying.collectAsState()
     var pendingDelete by remember { mutableStateOf<PendingDelete?>(null) }
 
     LaunchedEffect(toastMessage) {
@@ -136,7 +148,11 @@ fun MusicUserPage(
             UserInfoCard(
                 user = currentUser,
                 vipInfo = vipInfo,
-                onEditClick = { navController.navigate(Screens.User.route) }
+                onEditClick = { navController.navigate(Screens.User.route) },
+                onShopClick = {
+                    showVipPackages = true
+                    viewModel.loadVipPackages()
+                }
             )
         }
 
@@ -487,6 +503,55 @@ fun MusicUserPage(
         }
     }
 
+    // 会员套餐购买弹窗（网格展示套餐，底部「购买」下单）
+    if (showVipPackages) {
+        CustomAlertDialog(
+            title = "购买会员",
+            onDismiss = { showVipPackages = false },
+            onConfirm = {
+                // 下单成功后会弹「确认支付」弹窗，这里先关掉套餐弹窗
+                showVipPackages = false
+                viewModel.createVipOrder()
+            },
+            confirmText = if (vipOrdering) "下单中..." else "购买",
+            content = {
+                VipPackageContent(
+                    packages = vipPackages,
+                    loading = vipPackagesLoading,
+                    selectedId = selectedVipPackageId,
+                    onSelect = { viewModel.selectVipPackage(it) }
+                )
+            }
+        )
+    }
+
+    // 确认支付弹窗（下单成功后弹出，展示套餐名称 + 价格）
+    vipOrder?.let { order ->
+        CustomAlertDialog(
+            title = "确认支付",
+            onDismiss = { viewModel.cancelVipOrder() },
+            onConfirm = { viewModel.payVipOrder() },
+            confirmText = if (vipPaying) "支付中..." else "确认支付",
+            content = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = order.packageName ?: "",
+                        color = Color.Black,
+                        fontSize = Dimens.normalFontSize,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(Dimens.middleGap))
+                    Text(
+                        text = order.priceText,
+                        color = Color.Primary,
+                        fontSize = Dimens.bigFontSize,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        )
+    }
+
     // 新建收藏夹
     if (showCreateDirectory) {
         InputDialog(
@@ -551,7 +616,8 @@ private sealed class PendingDelete {
 private fun UserInfoCard(
     user: User?,
     vipInfo: UserVipInfo?,
-    onEditClick: () -> Unit
+    onEditClick: () -> Unit,
+    onShopClick: () -> Unit
 ) {
     // expireTime 为空 = 没有会员记录；早于当前时间 = 已过期（过期天数由前端算）
     val expireMs = parseVipTimeMillis(vipInfo?.expireTime)
@@ -619,12 +685,14 @@ private fun UserInfoCard(
                     .clickable { onEditClick() }
             )
 
-            // 购买图标：在编辑图标右边（购买功能暂未实现，点击暂无操作）
+            // 购买图标：在编辑图标右边，点击弹出会员套餐购买弹窗
             Spacer(modifier = Modifier.width(Dimens.smallGap))
             Image(
                 painter = painterResource(R.drawable.icon_shop),
                 contentDescription = "购买会员",
-                modifier = Modifier.size(Dimens.middleIconSize)
+                modifier = Modifier
+                    .size(Dimens.middleIconSize)
+                    .clickable { onShopClick() }
             )
         }
     }
@@ -883,4 +951,111 @@ private fun SectionEmpty() {
             .fillMaxWidth()
             .padding(vertical = Dimens.middleGap)
     )
+}
+
+/** 会员套餐网格列数（目前三个套餐，后续可增加） */
+private const val VIP_PACKAGE_COLUMNS = 3
+
+/**
+ * 会员套餐网格：每行 3 列，最后一行不足时用空位补齐保持列宽一致
+ */
+@Composable
+private fun VipPackageContent(
+    packages: List<VipPackage>,
+    loading: Boolean,
+    selectedId: Int?,
+    onSelect: (Int) -> Unit
+) {
+    when {
+        loading && packages.isEmpty() -> Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(Dimens.emptyTipHeight),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator(color = Color.Primary)
+        }
+
+        packages.isEmpty() -> Text(
+            text = "暂无可用套餐",
+            color = Color.Secondary,
+            fontSize = Dimens.normalFontSize
+        )
+
+        else -> Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(Dimens.smallGap)
+        ) {
+            packages.chunked(VIP_PACKAGE_COLUMNS).forEach { rowPackages ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.smallGap)
+                ) {
+                    rowPackages.forEach { pkg ->
+                        VipPackageItem(
+                            pkg = pkg,
+                            selected = pkg.id == selectedId,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onSelect(pkg.id) }
+                        )
+                    }
+                    // 不够一行时补空位，保证每一列宽度一致
+                    repeat(VIP_PACKAGE_COLUMNS - rowPackages.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 单个套餐卡片：primary 圆角边框 + 套餐名（上）+ 价格（中，primary）+ 套餐描述（下）
+ */
+@Composable
+private fun VipPackageItem(
+    pkg: VipPackage,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(Dimens.moduleBorderRadius))
+            .border(
+                width = if (selected) Dimens.strokeWidth else Dimens.borderSize,
+                color = Color.Primary,
+                shape = RoundedCornerShape(Dimens.moduleBorderRadius)
+            )
+            .background(if (selected) Color.Primary.copy(alpha = 0.1f) else Color.White)
+            .clickable { onClick() }
+            .padding(Dimens.smallGap),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = pkg.name ?: "",
+            color = Color.Black,
+            fontSize = Dimens.normalFontSize,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(Dimens.middleGap))
+        Text(
+            text = pkg.priceText,
+            color = Color.Primary,
+            fontSize = Dimens.bigFontSize,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+        Spacer(modifier = Modifier.height(Dimens.middleGap))
+        Text(
+            text = pkg.description ?: "",
+            color = Color.Secondary,
+            fontSize = Dimens.vipTagFontSize,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
+    }
 }
