@@ -199,13 +199,13 @@ interface ApiService {
      * 当前登录用户的会员情况（我的页展示 VIP 标签 / 到期天数）
      * 没有会员记录时 expireTime 为 null
      */
-    @GET("/service/music/getUserVipInfo")
+    @GET("/service/pay/getUserVipInfo")
     suspend fun getUserVipInfo(): Response<ApiResponse<UserVipInfo>>
 
     /**
      * 会员套餐列表（只返回上架套餐，按 sort 升序）
      */
-    @GET("/service/music/getVipPackageList")
+    @GET("/service/pay/getVipPackageList")
     suspend fun getVipPackageList(): Response<ApiResponse<List<VipPackage>>>
 
     /**
@@ -213,7 +213,7 @@ interface ApiService {
      * @param packageId 套餐 ID
      * @return 订单信息（含 orderNo），此时会员状态不变
      */
-    @POST("/service/music/createVipOrder")
+    @POST("/service/pay/createVipOrder")
     suspend fun createVipOrder(
         @Query("packageId") packageId: Int
     ): Response<ApiResponse<VipOrder>>
@@ -222,7 +222,7 @@ interface ApiService {
      * 支付会员订单（mock 支付，调用即成功并开通/续费会员）
      * @param orderNo 订单号
      */
-    @POST("/service/music/payVipOrder")
+    @POST("/service/pay/payVipOrder")
     suspend fun payVipOrder(
         @Query("orderNo") orderNo: String
     ): Response<ApiResponse<VipOrder>>

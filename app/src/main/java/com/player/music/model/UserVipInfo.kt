@@ -3,7 +3,7 @@ package com.player.music.model
 import com.google.gson.annotations.SerializedName
 
 /**
- * 用户会员信息（GET /service/music/getUserVipInfo）
+ * 用户会员信息（GET /service/pay/getUserVipInfo）
  *
  * 没有会员记录时：isVip=false、isExpired=false，其余字段为 null（expireTime 为空即非会员）
  */

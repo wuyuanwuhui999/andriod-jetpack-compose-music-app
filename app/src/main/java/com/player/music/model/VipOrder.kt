@@ -3,7 +3,7 @@ package com.player.music.model
 import com.google.gson.annotations.SerializedName
 
 /**
- * 会员订单（POST /service/music/createVipOrder、POST /service/music/payVipOrder 的返回）
+ * 会员订单（POST /service/pay/createVipOrder、POST /service/pay/payVipOrder 的返回）
  *
  * 下单接口只创建待支付订单（payStatus=0），调用 payVipOrder 后 payStatus=1 并开通/续费会员。
  */

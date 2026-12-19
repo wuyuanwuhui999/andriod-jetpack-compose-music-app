@@ -3,7 +3,7 @@ package com.player.music.model
 import com.google.gson.annotations.SerializedName
 
 /**
- * 会员套餐（GET /service/music/getVipPackageList）
+ * 会员套餐（GET /service/pay/getVipPackageList）
  * 只返回上架的套餐，按 sort 升序、id 升序
  */
 data class VipPackage(
