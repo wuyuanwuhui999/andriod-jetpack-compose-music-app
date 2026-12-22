@@ -90,10 +90,18 @@ class MusicRepository @Inject constructor(
     suspend fun searchMusic(
         keyword: String,
         pageNum: Int = 1,
-        pageSize: Int = 20
+        pageSize: Int = 20,
+        searchMode: String = "normal",
+        modelId: String? = null
     ): Result<MusicListResult> {
         return try {
-            val response = apiService.searchMusic(keyword, pageNum, pageSize)
+            val response = apiService.searchMusic(
+                keyword = keyword,
+                pageNum = pageNum,
+                pageSize = pageSize,
+                searchMode = searchMode,
+                modelId = if (searchMode == "smart") modelId else null
+            )
             val body = response.body()
             if (response.isSuccessful && body?.status == "SUCCESS") {
                 Result.success(

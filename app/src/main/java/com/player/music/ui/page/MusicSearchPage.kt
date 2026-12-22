@@ -33,15 +33,20 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -80,6 +85,15 @@ fun MusicSearchPage(
     val history by viewModel.history.collectAsState()
     val currentMusic by viewModel.player.currentMusic.collectAsState()
     val toastMessage by viewModel.toastMessage.collectAsState()
+    // 搜索模式（普通 / 智能）与智能搜索用的模型
+    val searchMode by viewModel.searchMode.collectAsState()
+    val models by viewModel.models.collectAsState()
+    val selectedModelId by viewModel.selectedModelId.collectAsState()
+    val selectedModelName by viewModel.selectedModelName.collectAsState()
+
+    // 弹层开关：搜索模式选择 / 模型选择
+    var showModeMenu by remember { mutableStateOf(false) }
+    var showModelMenu by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
 
@@ -102,18 +116,28 @@ fun MusicSearchPage(
         if (isAtBottom) viewModel.loadMore()
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.PageBackground)
             .statusBarsPadding()
     ) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        // 标题栏：返回 + 搜索模式（▼）；智能搜索时再接「｜ 模型名称（▼）」
+        SearchTitleBar(
+            searchMode = searchMode,
+            modelName = selectedModelName.ifBlank { "模型加载中" },
+            modelMenuOpen = showModelMenu,
+            onBack = { navController.popBackStack() },
+            onModeClick = { showModeMenu = true },
+            onModelClick = { showModelMenu = true }
+        )
+
         SearchBar(
             input = input,
             hint = initialKeyword.ifBlank { "搜索歌曲、歌手、专辑" },
             onInputChange = { viewModel.onInputChange(it) },
             onClear = { viewModel.clearInput() },
-            onBack = { navController.popBackStack() },
             onSearch = { viewModel.search() }
         )
 
@@ -185,6 +209,37 @@ fun MusicSearchPage(
             }
         }
     }
+
+        // 搜索模式选择：普通搜索 / 智能搜索
+        if (showModeMenu) {
+            OptionPickerDialog(
+                title = "搜索模式",
+                options = listOf("普通搜索", "智能搜索"),
+                selectedIndex = if (searchMode == MusicSearchViewModel.MODE_SMART) 1 else 0,
+                onSelect = { index ->
+                    viewModel.selectSearchMode(
+                        if (index == 1) MusicSearchViewModel.MODE_SMART else MusicSearchViewModel.MODE_NORMAL
+                    )
+                    showModeMenu = false
+                },
+                onDismiss = { showModeMenu = false }
+            )
+        }
+
+        // 模型选择（智能搜索）
+        if (showModelMenu) {
+            OptionPickerDialog(
+                title = "选择模型",
+                options = models.map { it.modelName },
+                selectedIndex = models.indexOfFirst { it.id == selectedModelId },
+                onSelect = { index ->
+                    models.getOrNull(index)?.let { viewModel.selectModel(it) }
+                    showModelMenu = false
+                },
+                onDismiss = { showModelMenu = false }
+            )
+        }
+    }
 }
 
 /**
@@ -197,7 +252,6 @@ private fun SearchBar(
     hint: String,
     onInputChange: (String) -> Unit,
     onClear: () -> Unit,
-    onBack: () -> Unit,
     onSearch: () -> Unit
 ) {
     Row(
@@ -209,16 +263,6 @@ private fun SearchBar(
             .padding(Dimens.middleGap),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Image(
-            painter = painterResource(R.drawable.icon_back),
-            contentDescription = "返回",
-            modifier = Modifier
-                .size(Dimens.middleIconSize)
-                .clickable { onBack() }
-        )
-
-        Spacer(modifier = Modifier.width(Dimens.middleGap))
-
         // 输入框
         Row(
             modifier = Modifier
@@ -481,5 +525,190 @@ private fun LoadMoreFooter(
             color = Color.Secondary,
             fontSize = Dimens.normalFontSize
         )
+    }
+}
+
+/**
+ * 标题栏：左侧返回 + 中间「搜索模式 ▼」，智能搜索时再接「｜ 模型名称 ▼」
+ * 点搜索模式弹「普通搜索 / 智能搜索」；点模型名弹模型列表；模型列表展开时三角换成 icon_arrow 旋转 90°
+ */
+@Composable
+private fun SearchTitleBar(
+    searchMode: String,
+    modelName: String,
+    modelMenuOpen: Boolean,
+    onBack: () -> Unit,
+    onModeClick: () -> Unit,
+    onModelClick: () -> Unit
+) {
+    val isSmart = searchMode == MusicSearchViewModel.MODE_SMART
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(Dimens.barHeight)
+            .background(Color.White)
+    ) {
+        // 中间：搜索模式（智能搜索时再接 ｜ + 模型名）
+        Row(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = Dimens.barHeight),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.clickable { onModeClick() },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isSmart) "智能搜索" else "普通搜索",
+                    color = Color.Black,
+                    fontSize = Dimens.bigFontSize,
+                    maxLines = 1
+                )
+                Spacer(modifier = Modifier.width(Dimens.smallGap))
+                Image(
+                    painter = painterResource(R.drawable.icon_down),
+                    contentDescription = "切换搜索模式",
+                    modifier = Modifier
+                        .size(Dimens.smallIconSize)
+                        .alpha(0.6f)
+                )
+            }
+
+            if (isSmart) {
+                Text(
+                    text = "｜",
+                    color = Color.Secondary,
+                    fontSize = Dimens.bigFontSize
+                )
+                Row(
+                    modifier = Modifier.clickable { onModelClick() },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = modelName,
+                        color = Color.Secondary,
+                        fontSize = Dimens.normalFontSize,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.width(Dimens.smallGap))
+                    if (modelMenuOpen) {
+                        // icon_arrow 本身朝右，顺时针转 90° 变成朝下
+                        Image(
+                            painter = painterResource(R.drawable.icon_arrow),
+                            contentDescription = "选择模型",
+                            modifier = Modifier
+                                .size(Dimens.smallIconSize)
+                                .rotate(90f)
+                        )
+                    } else {
+                        Image(
+                            painter = painterResource(R.drawable.icon_down),
+                            contentDescription = "选择模型",
+                            modifier = Modifier
+                                .size(Dimens.smallIconSize)
+                                .alpha(0.6f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 左侧返回
+        Image(
+            painter = painterResource(R.drawable.icon_back),
+            contentDescription = "返回",
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = Dimens.middleGap)
+                .size(Dimens.middleIconSize)
+                .clickable { onBack() }
+        )
+    }
+}
+
+/**
+ * 通用选项弹层（对齐 SwiftUI 的 confirmationDialog）：标题 + 选项列表 + 取消
+ * 选中的选项用主色加粗显示
+ */
+@Composable
+private fun OptionPickerDialog(
+    title: String,
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.5f))
+            .clickable { onDismiss() },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.75f)
+                .clip(RoundedCornerShape(Dimens.moduleBorderRadius))
+                .background(Color.White)
+                .clickable(enabled = false) {}
+        ) {
+            Text(
+                text = title,
+                color = Color.Black,
+                fontSize = Dimens.normalFontSize,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = Dimens.middleGap * 1.5f)
+            )
+            Divider(color = Color.Gray.copy(alpha = 0.3f), thickness = Dimens.borderSize)
+
+            if (options.isEmpty()) {
+                Text(
+                    text = "暂无可用模型",
+                    color = Color.Secondary,
+                    fontSize = Dimens.normalFontSize,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = Dimens.middleGap * 1.5f)
+                )
+            }
+
+            options.forEachIndexed { index, option ->
+                val selected = index == selectedIndex
+                Text(
+                    text = option,
+                    color = if (selected) Color.Primary else Color.Black,
+                    fontSize = Dimens.normalFontSize,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelect(index) }
+                        .padding(horizontal = Dimens.middleGap, vertical = Dimens.middleGap * 1.5f)
+                )
+                if (index != options.lastIndex) {
+                    Divider(color = Color.Gray.copy(alpha = 0.3f), thickness = Dimens.borderSize)
+                }
+            }
+
+            Divider(color = Color.Gray.copy(alpha = 0.3f), thickness = Dimens.borderSize)
+            Text(
+                text = "取消",
+                color = Color.Secondary,
+                fontSize = Dimens.normalFontSize,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onDismiss() }
+                    .padding(vertical = Dimens.middleGap * 1.5f)
+            )
+        }
     }
 }

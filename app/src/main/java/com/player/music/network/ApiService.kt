@@ -105,12 +105,16 @@ interface ApiService {
      * @param keyword 搜索关键词
      * @param pageNum 页码
      * @param pageSize 每页数量
+     * @param searchMode 搜索模式：normal=普通搜索（默认），smart=智能搜索
+     * @param modelId 智能搜索必传，模型 ID（getModelList 返回的 id），普通搜索传 null 不会出现在请求里
      */
     @GET("/service/music/searchMusic")
     suspend fun searchMusic(
         @Query("keyword") keyword: String,
         @Query("pageNum") pageNum: Int = 1,
-        @Query("pageSize") pageSize: Int = 20
+        @Query("pageSize") pageSize: Int = 20,
+        @Query("searchMode") searchMode: String = "normal",
+        @Query("modelId") modelId: String? = null
     ): Response<ApiResponse<List<Music>>>
 
     /**

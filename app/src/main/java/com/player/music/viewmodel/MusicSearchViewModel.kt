@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.player.music.local.DataStoreManager
 import com.player.music.local.PreferenceKeys
+import com.player.music.model.AiModel
 import com.player.music.model.Music
 import com.player.music.player.MusicPlayerManager
+import com.player.music.repository.ChatRepository
 import com.player.music.repository.MusicRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +26,7 @@ import javax.inject.Inject
 @HiltViewModel
 class MusicSearchViewModel @Inject constructor(
     private val musicRepository: MusicRepository,
+    private val chatRepository: ChatRepository,
     private val dataStoreManager: DataStoreManager,
     val player: MusicPlayerManager
 ) : ViewModel() {
@@ -34,6 +37,12 @@ class MusicSearchViewModel @Inject constructor(
 
         /** 历史搜索最多保留的条数（与 Flutter 端一致） */
         private const val MAX_HISTORY = 20
+
+        /** 普通搜索 */
+        const val MODE_NORMAL = "normal"
+
+        /** 智能搜索（大模型把关键词转成 SQL 条件再查） */
+        const val MODE_SMART = "smart"
     }
 
     /** 输入框内容 */
@@ -73,8 +82,60 @@ class MusicSearchViewModel @Inject constructor(
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
+    /** 搜索模式：默认普通搜索 */
+    private val _searchMode = MutableStateFlow(MODE_NORMAL)
+    val searchMode: StateFlow<String> = _searchMode.asStateFlow()
+
+    /** 智能搜索可选模型（getModelList），第一条为默认模型 */
+    private val _models = MutableStateFlow<List<AiModel>>(emptyList())
+    val models: StateFlow<List<AiModel>> = _models.asStateFlow()
+
+    /** 当前选中的模型 id（智能搜索时作为 modelId 传给后端） */
+    private val _selectedModelId = MutableStateFlow<String?>(null)
+    val selectedModelId: StateFlow<String?> = _selectedModelId.asStateFlow()
+
+    /** 当前选中的模型名称（标题栏展示） */
+    private val _selectedModelName = MutableStateFlow("")
+    val selectedModelName: StateFlow<String> = _selectedModelName.asStateFlow()
+
     init {
         loadHistory()
+        loadModels()
+    }
+
+    /**
+     * 拉取智能搜索可用的模型列表（getModelList），第一条作为默认模型
+     * 与 Swift / AI 助手端保持一致：非 online 类型（如本地 ollama）排前面
+     */
+    fun loadModels() {
+        viewModelScope.launch {
+            chatRepository.getModelList()
+                .onSuccess { list ->
+                    val sorted = list.filter { it.type != "online" } + list.filter { it.type == "online" }
+                    _models.value = sorted
+                    // 还没选过模型（或选中的模型不在列表里）就用第一条
+                    val current = _selectedModelId.value
+                    if (current == null || sorted.none { it.id == current }) {
+                        sorted.firstOrNull()?.let {
+                            _selectedModelId.value = it.id
+                            _selectedModelName.value = it.modelName
+                        }
+                    }
+                }
+                .onFailure { _toastMessage.value = it.message ?: "获取模型列表失败" }
+        }
+    }
+
+    /** 切换搜索模式：选智能搜索时确保模型列表已加载 */
+    fun selectSearchMode(mode: String) {
+        _searchMode.value = mode
+        if (mode == MODE_SMART && _models.value.isEmpty()) loadModels()
+    }
+
+    /** 选择模型 */
+    fun selectModel(model: AiModel) {
+        _selectedModelId.value = model.id
+        _selectedModelName.value = model.modelName
     }
 
     /** 输入框文字变化 */
@@ -128,7 +189,9 @@ class MusicSearchViewModel @Inject constructor(
             val result = musicRepository.searchMusic(
                 keyword = _keyword.value,
                 pageNum = pageNum,
-                pageSize = PAGE_SIZE
+                pageSize = PAGE_SIZE,
+                searchMode = _searchMode.value,
+                modelId = if (_searchMode.value == MODE_SMART) _selectedModelId.value else null
             )
             if (result.isSuccess) {
                 val page = result.getOrNull()
