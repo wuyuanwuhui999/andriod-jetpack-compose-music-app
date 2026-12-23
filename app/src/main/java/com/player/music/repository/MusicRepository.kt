@@ -602,11 +602,12 @@ class MusicRepository @Inject constructor(
     /**
      * 插入播放记录
      */
-    suspend fun insertMusicRecord(musicId: Long): Result<Long> {
+    suspend fun insertMusicRecord(musicId: Long, categoryId: Int? = null): Result<Long> {
         return try {
             val response = apiService.insertMusicRecord(
                 InsertMusicRecordRequest(
                     musicId = musicId,
+                    categoryId = categoryId,
                     platform = "android",
                     version = "1.0.0",
                     device = android.os.Build.MODEL ?: "android"

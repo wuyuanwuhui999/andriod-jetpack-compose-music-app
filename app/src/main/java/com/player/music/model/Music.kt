@@ -29,5 +29,10 @@ data class Music(
     /** 试听地址（会员歌曲对非会员下发） */
     @SerializedName("localPreviewUrl") val localPreviewUrl: String? = null,
     /** 本次返回的 localPlayUrl 是否为试听地址（试听只有整首的一半长度） */
-    @SerializedName("isPreview") val isPreview: Boolean? = null
+    @SerializedName("isPreview") val isPreview: Boolean? = null,
+    /**
+     * 歌曲所属分类 ID：只有 getMusicListByCategoryId（分类歌曲列表）会返回，
+     * 搜索 / 按歌手查询等接口返回的音乐没有这个字段；播放时回传给 insertMusicRecord
+     */
+    @SerializedName("categoryId") val categoryId: Int? = null
 )

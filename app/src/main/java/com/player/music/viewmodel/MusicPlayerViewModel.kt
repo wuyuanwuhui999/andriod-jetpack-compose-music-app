@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -66,19 +68,19 @@ class MusicPlayerViewModel @Inject constructor(
         // 按歌曲 id 去重：取详情回来后 currentMusic 会再发一次（同一首），不能重复记一条
         viewModelScope.launch {
             player.currentMusic
-                .map { it?.id }
-                .distinctUntilChanged()
-                .collect { musicId ->
-                    musicId ?: return@collect
-                    refreshFavoriteStatus(musicId)
-                    musicRepository.insertMusicRecord(musicId)
+                .filterNotNull()
+                .distinctUntilChangedBy { it.id }
+                .collect { music ->
+                    refreshFavoriteStatus(music.id)
+                    // 分类歌曲列表返回的歌曲带 categoryId，搜索/歌手等来源没有，有就带、没有就不传
+                    musicRepository.insertMusicRecord(music.id, music.categoryId)
                 }
         }
         // 单曲循环：每完整播完一遍上报一次播放记录
         // （同一首歌循环时 currentMusic 不变，上面对它 collect 收不到，所以用播放轮次事件补上）
         viewModelScope.launch {
             player.playRoundEvents.collect { music ->
-                musicRepository.insertMusicRecord(music.id)
+                musicRepository.insertMusicRecord(music.id, music.categoryId)
             }
         }
         // 播放器错误提示
