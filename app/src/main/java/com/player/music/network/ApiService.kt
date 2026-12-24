@@ -14,6 +14,9 @@ import com.player.music.model.InsertCommentRequest
 import com.player.music.model.InsertCircleRequest
 import com.player.music.model.InsertMusicRecordRequest
 import com.player.music.model.Music
+import com.player.music.model.PlayDurationResult
+import com.player.music.model.UpdateMusicRecordDurationRequest
+import com.player.music.model.MusicRecord
 import com.player.music.model.UserVipInfo
 import com.player.music.model.VipOrder
 import com.player.music.model.VipPackage
@@ -308,11 +311,20 @@ interface ApiService {
 
     /**
      * 插入播放记录
+     * @return data 为插入的播放记录对象，其中 id 用于后续上报播放时长
      */
     @POST("/service/music/insertMusicRecord")
     suspend fun insertMusicRecord(
         @Body request: InsertMusicRecordRequest
-    ): Response<ApiResponse<Long>>
+    ): Response<ApiResponse<MusicRecord>>
+
+    /**
+     * 上报本次播放时长（播完 / 切歌 / 退出 App 时调用，服务端按 max(旧,新) 覆盖式累加）
+     */
+    @POST("/service/music/updateMusicRecordPlayDuration")
+    suspend fun updateMusicRecordPlayDuration(
+        @Body request: UpdateMusicRecordDurationRequest
+    ): Response<ApiResponse<PlayDurationResult>>
 
     /**
      * 删除收藏夹

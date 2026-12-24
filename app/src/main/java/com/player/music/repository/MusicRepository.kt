@@ -1,6 +1,9 @@
 package com.player.music.repository
 
 import com.player.music.model.Music
+import com.player.music.model.PlayDurationResult
+import com.player.music.model.UpdateMusicRecordDurationRequest
+import com.player.music.model.MusicRecord
 import com.player.music.model.UserVipInfo
 import com.player.music.model.VipOrder
 import com.player.music.model.VipPackage
@@ -602,7 +605,7 @@ class MusicRepository @Inject constructor(
     /**
      * 插入播放记录
      */
-    suspend fun insertMusicRecord(musicId: Long, categoryId: Int? = null): Result<Long> {
+    suspend fun insertMusicRecord(musicId: Long, categoryId: Int? = null): Result<MusicRecord> {
         return try {
             val response = apiService.insertMusicRecord(
                 InsertMusicRecordRequest(
@@ -614,10 +617,35 @@ class MusicRepository @Inject constructor(
                 )
             )
             val body = response.body()
-            if (response.isSuccessful && body?.status == "SUCCESS") {
-                Result.success(body.data ?: 0L)
+            val data = body?.data
+            if (response.isSuccessful && body?.status == "SUCCESS" && data != null) {
+                Result.success(data)
             } else {
                 Result.failure(Exception(body?.msg ?: "插入播放记录失败"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 上报本次播放时长（秒）
+     * @param recordId insertMusicRecord 返回的 data.id
+     * @param playDuration 本次实际播放时长（秒，不含暂停），服务端会截断到歌曲总时长
+     */
+    suspend fun updateMusicRecordPlayDuration(
+        recordId: Long,
+        playDuration: Int
+    ): Result<PlayDurationResult> {
+        return try {
+            val response = apiService.updateMusicRecordPlayDuration(
+                UpdateMusicRecordDurationRequest(recordId = recordId, playDuration = playDuration)
+            )
+            val body = response.body()
+            if (response.isSuccessful && body?.status == "SUCCESS") {
+                Result.success(body.data ?: PlayDurationResult())
+            } else {
+                Result.failure(Exception(body?.msg ?: "上报播放时长失败"))
             }
         } catch (e: Exception) {
             Result.failure(e)

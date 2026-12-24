@@ -64,24 +64,16 @@ class MusicPlayerViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
-        // 切歌时：写入播放记录 + 刷新收藏状态
-        // 按歌曲 id 去重：取详情回来后 currentMusic 会再发一次（同一首），不能重复记一条
+        // 切歌时刷新收藏状态
+        // 播放记录 + 播放时长上报都在 MusicPlayerManager 里统一做（它是全局单例，
+        // 退出 App 时也能上报；本 ViewModel 只在播放页存活，不适合做这件事）
         viewModelScope.launch {
             player.currentMusic
                 .filterNotNull()
                 .distinctUntilChangedBy { it.id }
                 .collect { music ->
                     refreshFavoriteStatus(music.id)
-                    // 分类歌曲列表返回的歌曲带 categoryId，搜索/歌手等来源没有，有就带、没有就不传
-                    musicRepository.insertMusicRecord(music.id, music.categoryId)
                 }
-        }
-        // 单曲循环：每完整播完一遍上报一次播放记录
-        // （同一首歌循环时 currentMusic 不变，上面对它 collect 收不到，所以用播放轮次事件补上）
-        viewModelScope.launch {
-            player.playRoundEvents.collect { music ->
-                musicRepository.insertMusicRecord(music.id, music.categoryId)
-            }
         }
         // 播放器错误提示
         viewModelScope.launch {

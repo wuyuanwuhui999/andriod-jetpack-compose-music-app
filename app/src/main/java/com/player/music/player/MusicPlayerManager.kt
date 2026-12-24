@@ -1,6 +1,7 @@
 package com.player.music.player
 
 import android.media.MediaPlayer
+import android.os.SystemClock
 import com.player.music.model.LoopMode
 import com.player.music.model.Music
 import com.player.music.repository.MusicRepository
@@ -34,6 +35,9 @@ class MusicPlayerManager @Inject constructor(
 ) {
 
     companion object {
+        /** ticker 单次累计时长的最大间隔（毫秒），防止卡顿/休眠后一次性累加过多 */
+        private const val MAX_TICK_GAP_MS = 2000L
+
         /** 单曲循环回绕判定：上一帧位于最后 1.5 秒、当前帧位于最前 1.5 秒，视为开始新的一轮 */
         private const val LOOP_END_THRESHOLD_MS = 1500
         private const val LOOP_START_THRESHOLD_MS = 1500
@@ -72,14 +76,17 @@ class MusicPlayerManager @Inject constructor(
     /** 错误提示（页面收集后 Toast） */
     val messages = _messages.asSharedFlow()
 
-    private val _playRoundEvents = MutableSharedFlow<Music>(extraBufferCapacity = 8)
-    /**
-     * 播放轮次事件：每完整播完一遍就发一次
-     * - 单曲循环下 MediaPlayer 用 isLooping 内部循环，不会回调 onCompletionListener，
-     *   所以由 ticker 检测「播放位置从尾部跳回开头」来判定又播完一遍；
-     * - 播放页监听它上报播放记录，实现「单曲循环每播一次上报一次」。
-     */
-    val playRoundEvents: SharedFlow<Music> = _playRoundEvents.asSharedFlow()
+    // ============ 播放记录 / 播放时长上报 ============
+    /** 本次播放对应的 music_record.id（insertMusicRecord 返回的 data.id） */
+    private var currentRecordId: Long? = null
+    /** 本次已累计的实际播放时长（毫秒，只累计真正在播的时间，不含暂停） */
+    private var playedMs = 0L
+    /** 上一次上报的秒数，避免重复上报同一个值 */
+    private var lastReportedSeconds = 0
+    /** ticker 上一次累计播放时长的时间点 */
+    private var lastTickAtMs = 0L
+    /** 播放序号：快速切歌时用来丢弃过期的异步结果 */
+    private var playToken = 0
 
     /** ticker 上一次采样到的播放位置（毫秒），用于识别单曲循环的回绕 */
     private var lastTickerPositionMs = 0
@@ -116,6 +123,9 @@ class MusicPlayerManager @Inject constructor(
         val list = _playlist.value
         if (index !in list.indices) return
 
+        // 切歌：先把上一首的播放时长上报掉
+        finishRecord()
+
         val music = list[index]
         _playIndex.value = index
         _currentMusic.value = music
@@ -126,6 +136,7 @@ class MusicPlayerManager @Inject constructor(
 
         // 切歌时取消上一次还没回来的详情请求
         playJob?.cancel()
+        val token = ++playToken
         playJob = scope.launch {
             val detail = musicRepository.getMusicDetail(music.id).getOrNull()
             if (detail == null) {
@@ -175,11 +186,15 @@ class MusicPlayerManager @Inject constructor(
                 lyrics = detail.lyrics ?: music.lyrics,
                 isLike = detail.isLike
             )
+            // 期间又切歌了：这次详情结果作废
+            if (token != playToken) return@launch
             _currentMusic.value = merged
             // 总时长取详情返回的 duration，不从音频文件里读
             _durationMs.value = durationSec * 1000
             skipCount = 0
             isLoadingDetail = false
+            // 插入播放记录，拿到 record.id 供后面上报播放时长
+            startRecordFor(merged, token)
             startPlayer(url = url, isPreview = isPreviewSong, autoPlay = autoPlay)
         }
     }
@@ -221,9 +236,13 @@ class MusicPlayerManager @Inject constructor(
                     }
                 }
                 setOnCompletionListener {
-                    val preview = _currentMusic.value?.isPreview == true
+                    val music = _currentMusic.value
+                    val preview = music?.isPreview == true
+                    // 播完：先上报本次播放时长
+                    finishRecord()
                     if (!preview && _loopMode.value == LoopMode.REPEAT) {
-                        // MediaPlayer 的 isLooping 已处理，这里兜底重新播放
+                        // MediaPlayer 的 isLooping 已处理，这里兜底重新播放（新一轮 → 新记录）
+                        music?.let { startRecordFor(it, playToken) }
                         it.start()
                     } else {
                         // 顺序/随机：下一首；试听歌曲：直接下一首
@@ -258,6 +277,7 @@ class MusicPlayerManager @Inject constructor(
         _playlist.value = newList
 
         if (newList.isEmpty()) {
+            finishRecord()
             releasePlayer()
             _currentMusic.value = null
             _playIndex.value = 0
@@ -277,6 +297,7 @@ class MusicPlayerManager @Inject constructor(
      * 清空播放列表并停止播放
      */
     fun clearPlaylist() {
+        finishRecord()
         releasePlayer()
         _playlist.value = emptyList()
         _currentMusic.value = null
@@ -393,23 +414,33 @@ class MusicPlayerManager @Inject constructor(
 
     private fun startTicker() {
         stopTicker()
+        lastTickAtMs = 0L
         tickerJob = scope.launch {
             while (isActive) {
                 mediaPlayer?.let { player ->
                     try {
                         if (player.isPlaying) {
+                            // 累计实际播放时长（只算在播的时间，暂停时 ticker 已停止）
+                            val now = SystemClock.uptimeMillis()
+                            if (lastTickAtMs > 0L) {
+                                playedMs += (now - lastTickAtMs).coerceAtMost(MAX_TICK_GAP_MS)
+                            }
+                            lastTickAtMs = now
+
                             val position = player.currentPosition
                             // 界面总时长用详情返回的 duration（_durationMs 已在 playAt 里设好），
                             // 这里只取音频真实长度用于判断单曲循环是否回绕
                             val audioMs = player.duration
-                            // 单曲循环：位置从尾部跳回开头 = 又播完一遍 → 上报一次播放记录
+                            // 单曲循环：位置从尾部跳回开头 = 又播完一遍
+                            // → 上报这一轮的播放时长，并为新一轮插入新的播放记录
                             if (_loopMode.value == LoopMode.REPEAT &&
                                 _currentMusic.value?.isPreview != true &&
                                 audioMs > LOOP_END_THRESHOLD_MS + LOOP_START_THRESHOLD_MS &&
                                 lastTickerPositionMs >= audioMs - LOOP_END_THRESHOLD_MS &&
                                 position <= LOOP_START_THRESHOLD_MS
                             ) {
-                                _currentMusic.value?.let { _playRoundEvents.tryEmit(it) }
+                                finishRecord()
+                                _currentMusic.value?.let { startRecordFor(it, playToken) }
                             }
                             lastTickerPositionMs = position
                             _positionMs.value = position
@@ -426,6 +457,50 @@ class MusicPlayerManager @Inject constructor(
     private fun stopTicker() {
         tickerJob?.cancel()
         tickerJob = null
+        lastTickAtMs = 0L
+    }
+
+    /**
+     * 为新的一轮播放插入播放记录，并记下返回的 record.id
+     * 播放记录接口返回的 data 是记录对象，id 就是后面上报播放时长要用的 recordId
+     */
+    private fun startRecordFor(music: Music, token: Int) {
+        currentRecordId = null
+        playedMs = 0L
+        lastReportedSeconds = 0
+        lastTickAtMs = 0L
+        scope.launch {
+            val record = musicRepository.insertMusicRecord(music.id, music.categoryId).getOrNull()
+            // 期间已经切歌：这条记录不再用于上报
+            if (token == playToken) {
+                currentRecordId = record?.id
+            }
+        }
+    }
+
+    /**
+     * 结束本次播放记录：上报已播放时长，并清空记录状态（播完 / 切歌时调用）
+     */
+    private fun finishRecord() {
+        reportPlayDuration()
+        currentRecordId = null
+        playedMs = 0L
+        lastReportedSeconds = 0
+        lastTickAtMs = 0L
+    }
+
+    /**
+     * 上报当前这次的播放时长（秒）—— 播完 / 切歌由内部调用，
+     * App 退到后台或退出时由 Application 调用（可重复调用，服务端按 max(旧,新) 覆盖式累计）
+     */
+    fun reportPlayDuration() {
+        val recordId = currentRecordId ?: return
+        val seconds = (playedMs / 1000).toInt()
+        if (seconds <= 0 || seconds == lastReportedSeconds) return
+        lastReportedSeconds = seconds
+        scope.launch {
+            musicRepository.updateMusicRecordPlayDuration(recordId, seconds)
+        }
     }
 
     private fun releasePlayer() {
