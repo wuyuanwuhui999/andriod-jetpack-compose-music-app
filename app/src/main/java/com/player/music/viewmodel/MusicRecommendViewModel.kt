@@ -15,7 +15,7 @@ import javax.inject.Inject
 /**
  * 推荐页 ViewModel
  * 对应 Flutter 端 lib/pages/MusicRecommentPage.dart：
- * 取第一个可用分类的歌曲按榜单顺序展示，支持上拉分页、点赞/取消点赞
+ * 调 getRecommendMusic（按播放热度分页）展示推荐歌曲，支持上拉分页、点赞/取消点赞
  */
 @HiltViewModel
 class MusicRecommendViewModel @Inject constructor(
@@ -24,14 +24,8 @@ class MusicRecommendViewModel @Inject constructor(
 ) : ViewModel() {
 
     companion object {
-        /** 分类接口不可用时的兜底分类（酷狗飙升榜） */
-        private const val FALLBACK_CATEGORY_ID = 68
-
-        /** 首屏加载条数（与 Flutter 端一致：20 条） */
-        private const val FIRST_PAGE_SIZE = 20
-
-        /** 每次上拉加载条数 */
-        private const val PAGE_SIZE = 10
+        /** 每页条数（首屏与上拉加载保持同一页大小，服务端按 pageNum/pageSize 分页） */
+        private const val PAGE_SIZE = 20
     }
 
     // 推荐歌曲列表
@@ -58,54 +52,34 @@ class MusicRecommendViewModel @Inject constructor(
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
-    /** 实际使用的分类ID */
-    private var categoryId = FALLBACK_CATEGORY_ID
-
-    /** 首次进入是否已解析过分类 */
-    private var categoryResolved = false
+    /** 当前已加载到第几页 */
+    private var pageNum = 0
 
     init {
         loadInitialData()
     }
 
     /**
-     * 首屏加载：先解析出可用分类，再拉取第一页（20 条）
+     * 首屏加载：拉取推荐音乐第一页
      */
     fun loadInitialData() {
         viewModelScope.launch {
             _isLoading.value = true
-            resolveCategoryId()
-
-            val result = musicRepository.getMusicPageByCategoryId(
-                categoryId = categoryId,
+            val result = musicRepository.getMusicPageByRecommend(
                 pageNum = 1,
-                pageSize = FIRST_PAGE_SIZE
+                pageSize = PAGE_SIZE
             )
             if (result.isSuccess) {
                 val page = result.getOrNull()
                 _musicList.value = page?.list ?: emptyList()
                 _total.value = page?.total ?: 0
+                pageNum = 1
                 _reachedEnd.value = _total.value > 0 && _musicList.value.size >= _total.value
             } else {
                 _toastMessage.value = result.exceptionOrNull()?.message ?: "获取推荐歌曲失败"
             }
             _isLoading.value = false
         }
-    }
-
-    /**
-     * 解析推荐分类：取分类列表第一个可用分类，接口失败时使用兜底分类
-     */
-    private suspend fun resolveCategoryId() {
-        if (categoryResolved) return
-        val result = musicRepository.getMusicCategory()
-        if (result.isSuccess) {
-            val first = result.getOrNull()?.firstOrNull()
-            if (first != null && first.id > 0) {
-                categoryId = first.id
-            }
-        }
-        categoryResolved = true
     }
 
     /**
@@ -120,10 +94,8 @@ class MusicRecommendViewModel @Inject constructor(
 
         viewModelScope.launch {
             _isLoadingMore.value = true
-            // 首屏按 20 条加载，后续每页 10 条，页码按已加载条数推算，避免重复
-            val nextPage = _musicList.value.size / PAGE_SIZE + 1
-            val result = musicRepository.getMusicPageByCategoryId(
-                categoryId = categoryId,
+            val nextPage = pageNum + 1
+            val result = musicRepository.getMusicPageByRecommend(
                 pageNum = nextPage,
                 pageSize = PAGE_SIZE
             )
@@ -135,6 +107,7 @@ class MusicRecommendViewModel @Inject constructor(
                     _reachedEnd.value = true
                 } else {
                     _musicList.value = _musicList.value + newSongs
+                    pageNum = nextPage
                     val total = page?.total ?: 0
                     if (total > 0) _total.value = total
                     _reachedEnd.value = _total.value > 0 && _musicList.value.size >= _total.value

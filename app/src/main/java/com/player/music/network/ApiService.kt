@@ -121,6 +121,17 @@ interface ApiService {
     ): Response<ApiResponse<List<Music>>>
 
     /**
+     * 猜你喜欢 / 推荐音乐（按播放热度分页：music_play_stat.play_count 降序）
+     * @param pageNum 页码（从 1 开始）
+     * @param pageSize 每页数量（默认 10，上限 500）
+     */
+    @GET("/service/music/getRecommendMusic")
+    suspend fun getRecommendMusic(
+        @Query("pageNum") pageNum: Int = 1,
+        @Query("pageSize") pageSize: Int = 10
+    ): Response<ApiResponse<List<Music>>>
+
+    /**
      * 按分类取音乐列表
      * @param categoryId 分类ID
      * @param pageNum 页码

@@ -122,6 +122,32 @@ class MusicRepository @Inject constructor(
     }
 
     /**
+     * 推荐音乐（猜你喜欢）分页：按播放热度排序
+     * 列表不返回播放地址，播放时由播放器走 getMusicDetail
+     */
+    suspend fun getMusicPageByRecommend(
+        pageNum: Int = 1,
+        pageSize: Int = 10
+    ): Result<MusicListResult> {
+        return try {
+            val response = apiService.getRecommendMusic(pageNum = pageNum, pageSize = pageSize)
+            val body = response.body()
+            if (response.isSuccessful && body?.status == "SUCCESS") {
+                Result.success(
+                    MusicListResult(
+                        list = body.data ?: emptyList(),
+                        total = body.total ?: 0
+                    )
+                )
+            } else {
+                Result.failure(Exception(body?.msg ?: "获取推荐音乐失败"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
      * 按分类分页获取音乐列表（同时返回总条数，供推荐页判断是否还有更多）
      */
     suspend fun getMusicPageByCategoryId(
