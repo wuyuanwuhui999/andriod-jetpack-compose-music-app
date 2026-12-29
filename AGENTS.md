@@ -140,11 +140,13 @@ Compose Page ──collectAsState()──> ViewModel StateFlow ──viewModelSc
   | 收藏夹里的歌 / 播放记录 | `GET getMusicListByFavoriteId?favoriteId=`、`GET getMusicRecord`、`POST insertMusicRecord` |
   | 音乐圈 | `GET /service/circle/getCircleListByType?type=MUSIC`、`POST insertCircle`；评论/点赞走 `/service/social/*` |
   | 用户 | `POST /service/user/login`、`loginByEmail`、`register`、`updateUser`、`updateAvater`、`updatePassword`、`sendEmailVertifyCode` |
-  | AI | `GET /service/chat/getModelList?companyId=`、`GET getChatHistory`、WS `/service/chat/ws/chat` |
+  | AI | `GET /service/chat/getModelList?companyId=`、`GET getChatHistory`、HTTP 流式 `POST /service/agent/chat` |
 - 分页参数统一 `pageNum`（从 1 开始）/ `pageSize`；返回 `ApiResponse<T>{ data, total, status, msg, token }`。
-- **AI 聊天走 WebSocket**：`ws://<host>/service/chat/ws/chat?token=Bearer%20<jwt>`（token 必须带 `Bearer ` 前缀并 URL 编码）。首帧发 JSON：
-  `{ modelId, chatId, prompt, showThink, language, companyId, type }`（`companyId` 后端必填，取 `ChatConfig.COMPANY_ID`）。
-  服务端逐块返回文本，结束发 `[completed]`；思考内容包在 `<think>...</think>`，歌单包在 `<music>[...]</music>`（JSON 数组）。
+- **AI 聊天走 HTTP 流式**：`POST /service/agent/chat`（`text/plain` 流，用 OkHttp 逐块读 `charStream`，不要等整包）。
+  请求头 `Authorization: Bearer <jwt>`（网关据此注入 `X-User-Id`）；Body：`{ prompt, chatId, modelId, showThink, tenant_id }`
+  （`tenant_id` 固定 `"music"`，见 `ChatConfig.TENANT_ID`）。响应逐块返回文本，结尾带 `[completed]` 结束标记
+  （可能被拆到多个 chunk，需按拼接后的缓冲整体判断）；思考内容包在 `<think>...</think>`，歌单包在 `<music>[...]</music>`（JSON 数组）。
+  读超时单独放宽到 5 分钟（大模型思考期间可能长时间无数据）。
 
 ---
 

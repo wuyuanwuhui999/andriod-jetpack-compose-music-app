@@ -21,10 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
-import okhttp3.Response
-import okhttp3.WebSocket
-import okhttp3.WebSocketListener
-import org.json.JSONObject
+import okhttp3.Call
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -34,7 +31,7 @@ import javax.inject.Inject
 /**
  * AI 聊天页 ViewModel
  * 对应 Flutter 端 lib/pages/ChatPage.dart + uni-app 端 pages/ChatPage.vue：
- * WebSocket 流式对话（深度思考 <think> 分流）、切换模型、切换语言、新建会话、
+ * 智能体 HTTP 流式对话（POST /service/agent/chat，深度思考 <think> 分流）、切换模型、切换语言、新建会话、
  * 会话记录（按时间分组、分页、点击进入）、AI 回复里的 <music> 歌单卡片播放
  */
 @HiltViewModel
@@ -100,7 +97,7 @@ class ChatViewModel @Inject constructor(
 
     // ============ 内部状态 ============
 
-    private var socket: WebSocket? = null
+    private var chatCall: Call? = null
     private val streamBuffer = StringBuilder()
     private var pendingPrompt: String = ""
     private var chatId: String = ""
@@ -156,7 +153,7 @@ class ChatViewModel @Inject constructor(
 
     /** 新建会话：清空对话、换新的 chatId */
     fun newChat() {
-        closeSocket()
+        closeConnection()
         chatId = ""
         streamBuffer.setLength(0)
         _thinking.value = false
@@ -195,52 +192,50 @@ class ChatViewModel @Inject constructor(
                 _toastMessage.value = "登录状态已失效，请重新登录"
                 return@launch
             }
-            // 每次提问新开一个连接（与 Flutter / uni-app 端一致）
-            closeSocket()
-            socket = chatRepository.openChatSocket(token, socketListener)
-            if (socket == null) {
-                _thinking.value = false
-                _toastMessage.value = "连接 AI 服务失败"
-            }
+            // 每次提问发起一次 HTTP 流式请求（POST /service/agent/chat）
+            closeConnection()
+            val modelId = _models.value.getOrNull(_activeModelIndex.value)?.id ?: ""
+            chatCall = chatRepository.chatStream(
+                token = token,
+                prompt = pendingPrompt,
+                chatId = chatId,
+                modelId = modelId,
+                showThink = _showThink.value,
+                onChunk = { chunk -> onStreamChunk(chunk) },
+                onCompleted = { finishStream() },
+                onError = { message -> onStreamError(message) }
+            )
         }
     }
 
-    private val socketListener = object : WebSocketListener() {
-        override fun onOpen(webSocket: WebSocket, response: Response) {
-            val payload = JSONObject().apply {
-                put("modelId", _models.value.getOrNull(_activeModelIndex.value)?.id ?: "")
-                put("chatId", chatId)
-                put("prompt", pendingPrompt)
-                put("showThink", _showThink.value)
-                put("language", _language.value)
-                // 后端 ChatParamsEntity 要求 companyId 必须为字符串（Flutter 端未传，这里按接口文档补上）
-                put("companyId", ChatConfig.COMPANY_ID)
-                put("type", "")
-            }
-            webSocket.send(payload.toString())
-        }
-
-        override fun onMessage(webSocket: WebSocket, text: String) {
-            if (text == "[completed]") {
-                finishStream()
-                webSocket.close(1000, "done")
-                return
-            }
-            streamBuffer.append(text)
-            val (think, response) = ChatContentParser.splitThink(streamBuffer.toString())
+    /**
+     * 收到一段流式文本：拼进缓冲后判断是否出现了结束标记 [completed]
+     * （标记可能被拆到多个 chunk 里，所以要按整体缓冲判断），并分流 <think> 内容
+     */
+    private fun onStreamChunk(chunk: String) {
+        if (chunk.isEmpty()) return
+        streamBuffer.append(chunk)
+        val text = streamBuffer.toString()
+        val completedIndex = text.indexOf(ChatConfig.COMPLETED_MARKER)
+        if (completedIndex >= 0) {
+            // 找到结束标记：去掉标记与后面的内容，落最后一段并结束
+            val content = text.substring(0, completedIndex)
+            streamBuffer.setLength(0)
+            streamBuffer.append(content)
+            val (think, response) = ChatContentParser.splitThink(content)
             updateLastAiMessage(thinkContent = think, responseContent = response)
-            _thinking.value = false
-        }
-
-        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-            _thinking.value = false
-            updateLastAiMessage(streaming = false)
-            _toastMessage.value = "连接错误：${t.message ?: "网络异常"}"
-        }
-
-        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
             finishStream()
+            return
         }
+        val (think, response) = ChatContentParser.splitThink(text)
+        updateLastAiMessage(thinkContent = think, responseContent = response)
+        _thinking.value = false
+    }
+
+    private fun onStreamError(message: String) {
+        _thinking.value = false
+        updateLastAiMessage(streaming = false)
+        _toastMessage.value = "连接错误：$message"
     }
 
     private fun updateLastAiMessage(
@@ -263,12 +258,12 @@ class ChatViewModel @Inject constructor(
     private fun finishStream() {
         _thinking.value = false
         updateLastAiMessage(streaming = false)
-        closeSocket()
+        closeConnection()
     }
 
-    private fun closeSocket() {
-        runCatching { socket?.close(1000, null) }
-        socket = null
+    private fun closeConnection() {
+        runCatching { chatCall?.cancel() }
+        chatCall = null
     }
 
     // ============ 会话记录 ============
@@ -335,7 +330,7 @@ class ChatViewModel @Inject constructor(
 
     /** 打开某个历史会话 */
     fun openSession(session: ChatSession) {
-        closeSocket()
+        closeConnection()
         chatId = session.chatId
         streamBuffer.setLength(0)
         _thinking.value = false
@@ -387,6 +382,6 @@ class ChatViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
-        closeSocket()
+        closeConnection()
     }
 }
