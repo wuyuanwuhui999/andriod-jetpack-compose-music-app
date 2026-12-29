@@ -16,6 +16,9 @@ object ChatConfig {
     /** 流式结束标记 */
     const val COMPLETED_MARKER = "[completed]"
 
-    /** 会话记录每页条数 */
+    /** 会话列表每页条数 */
     const val PAGE_SIZE = 10
+
+    /** 会话详情每页条数（服务端默认 20，最大 100） */
+    const val DETAIL_PAGE_SIZE = 20
 }

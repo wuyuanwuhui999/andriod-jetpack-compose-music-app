@@ -3,12 +3,14 @@ package com.player.music.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.player.music.model.AiModel
+import com.player.music.model.ChatHistoryDetailItem
 import com.player.music.model.ChatHistoryGroup
-import com.player.music.model.ChatHistoryItem
+import com.player.music.model.ChatSessionItem
 import com.player.music.model.ChatHistoryResult
 import com.player.music.model.ChatMessage
 import com.player.music.model.ChatRole
 import com.player.music.model.ChatSession
+import com.player.music.model.ChatSessionListResult
 import com.player.music.model.Music
 import com.player.music.player.MusicPlayerManager
 import com.player.music.config.ChatConfig
@@ -43,6 +45,9 @@ class ChatViewModel @Inject constructor(
 
     companion object {
         const val GREETING = "你好，我是智能音乐助手小吴同学，请问有什么可以帮助您？"
+
+        /** 会话详情最多翻多少页（防止 total 异常时死循环） */
+        private const val MAX_DETAIL_PAGES = 20
     }
 
     // ============ 对话 ============
@@ -103,8 +108,9 @@ class ChatViewModel @Inject constructor(
     private var chatId: String = ""
     private var historyPage = 1
     private var historyTotal = 0
-    /** 已累积的历史记录（分页合并后重新分组，避免同一会话被拆到两页） */
-    private val historyItems = mutableListOf<ChatHistoryItem>()
+
+    /** 已累积的会话列表（分页合并后重新分组） */
+    private val historySessions = mutableListOf<ChatSessionItem>()
 
     init {
         loadModels()
@@ -286,67 +292,92 @@ class ChatViewModel @Inject constructor(
 
     private fun loadHistory(reset: Boolean) {
         if (reset) {
-            historyItems.clear()
+            historySessions.clear()
             historyPage = 1
             _historyGroups.value = emptyList()
         }
         _historyLoading.value = true
         viewModelScope.launch {
-            val result = chatRepository.getChatHistory(historyPage, ChatConfig.PAGE_SIZE)
+            val result = chatRepository.getChatSessionList(historyPage, ChatConfig.PAGE_SIZE)
             if (result.isSuccess) {
-                val page = result.getOrNull() ?: ChatHistoryResult()
+                val page = result.getOrNull() ?: ChatSessionListResult()
                 historyTotal = page.total
-                val existIds = historyItems.map { it.id }.toSet()
-                // 合并所有已加载记录后重新分组，避免同一会话跨页被拆开
-                historyItems.addAll(page.list.filterNot { it.id in existIds })
-                _historyGroups.value = groupHistory(historyItems)
-                _historyHasMore.value = historyItems.size < historyTotal
+                val existIds = historySessions.map { it.chatId }.toSet()
+                // 按 chatId 去重后合并（后端已按最后对话时间倒序返回）
+                historySessions.addAll(page.list.filterNot { it.chatId in existIds })
+                _historyGroups.value = groupSessions(historySessions)
+                _historyHasMore.value = historySessions.size < historyTotal
                 historyPage += 1
             } else {
-                _toastMessage.value = result.exceptionOrNull()?.message ?: "获取会话记录失败"
+                _toastMessage.value = result.exceptionOrNull()?.message ?: "获取会话列表失败"
             }
             _historyLoading.value = false
         }
     }
 
     /**
-     * 历史记录 → 会话（按 chatId 聚合）→ 按时间分组（与 uni-app 端一致）
+     * 会话列表 → 按时间分组（时间文案取该会话最后对话时间）
      */
-    private fun groupHistory(items: List<ChatHistoryItem>): List<ChatHistoryGroup> {
-        val byChat = LinkedHashMap<String, MutableList<ChatHistoryItem>>()
-        items.forEach { item ->
-            byChat.getOrPut(item.chatId) { mutableListOf() }.add(item)
-        }
+    private fun groupSessions(sessions: List<ChatSessionItem>): List<ChatHistoryGroup> {
         val groups = LinkedHashMap<String, MutableList<ChatSession>>()
-        byChat.forEach { (id, list) ->
-            val ordered = list.sortedBy { it.createTime ?: "" }
-            val timeAgo = formatTimeAgo(ordered.firstOrNull()?.createTime)
-            val title = ordered.firstOrNull()?.prompt?.takeIf { it.isNotBlank() } ?: "(无标题会话)"
+        sessions.forEach { item ->
+            val timeAgo = formatTimeAgo(item.lastTime)
+            val title = item.title?.takeIf { it.isNotBlank() } ?: "(无标题会话)"
             groups.getOrPut(timeAgo) { mutableListOf() }
-                .add(ChatSession(chatId = id, title = title, timeAgo = timeAgo, items = ordered))
+                .add(ChatSession(chatId = item.chatId, title = title, timeAgo = timeAgo, items = emptyList()))
         }
-        return groups.map { (timeAgo, sessions) -> ChatHistoryGroup(timeAgo, sessions) }
+        return groups.map { (timeAgo, list) -> ChatHistoryGroup(timeAgo, list) }
     }
 
-    /** 打开某个历史会话 */
+    /** 打开某个历史会话：拉该会话的会话详情并填到聊天框 */
     fun openSession(session: ChatSession) {
         closeConnection()
         chatId = session.chatId
         streamBuffer.setLength(0)
         _thinking.value = false
-        val list = mutableListOf<ChatMessage>()
-        session.items.forEach { item ->
-            list.add(ChatMessage(role = ChatRole.USER, text = item.prompt ?: ""))
-            list.add(
-                ChatMessage(
-                    role = ChatRole.AI,
-                    thinkContent = item.thinkContent ?: "",
-                    responseContent = item.responseContent ?: ""
-                )
-            )
-        }
-        _messages.value = list
         _showHistory.value = false
+        viewModelScope.launch {
+            val detailItems = mutableListOf<ChatHistoryDetailItem>()
+            var page = 1
+            var total = 0
+            while (true) {
+                val result = chatRepository.getChatHistoryDetail(
+                    chatId = session.chatId,
+                    pageNum = page,
+                    pageSize = ChatConfig.DETAIL_PAGE_SIZE
+                )
+                if (result.isFailure) {
+                    _toastMessage.value = result.exceptionOrNull()?.message ?: "获取会话详情失败"
+                    break
+                }
+                val detail = result.getOrNull() ?: break
+                detailItems.addAll(detail.list)
+                total = detail.total
+                // 按时间正序分页：一直翻到取完（上限保护，避免异常 total 死循环）
+                if (detailItems.size >= total || detail.list.isEmpty() || page >= MAX_DETAIL_PAGES) break
+                page += 1
+            }
+            val list = mutableListOf<ChatMessage>()
+            detailItems.forEach { item ->
+                if (!item.prompt.isNullOrBlank()) {
+                    list.add(ChatMessage(role = ChatRole.USER, text = item.prompt ?: ""))
+                }
+                // 详情里的 content 可能带 <think> 与 <music> 标签，拆出思考部分后正文交给气泡渲染
+                val (think, content) = ChatContentParser.splitThink(item.content ?: "")
+                list.add(
+                    ChatMessage(
+                        role = ChatRole.AI,
+                        thinkContent = think,
+                        responseContent = content
+                    )
+                )
+            }
+            _messages.value = if (list.isEmpty()) {
+                listOf(ChatMessage(role = ChatRole.AI, responseContent = GREETING))
+            } else {
+                list
+            }
+        }
     }
 
     // ============ 播放 AI 推荐的歌曲 ============

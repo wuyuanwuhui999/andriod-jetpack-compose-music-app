@@ -3,8 +3,8 @@ package com.player.music.repository
 import com.player.music.config.ChatConfig
 import com.player.music.config.Config
 import com.player.music.model.AiModel
-import com.player.music.model.ChatHistoryItem
-import com.player.music.model.ChatHistoryResult
+import com.player.music.model.ChatHistoryDetailResult
+import com.player.music.model.ChatSessionListResult
 import com.player.music.network.ApiService
 import okhttp3.Call
 import okhttp3.Callback
@@ -41,23 +41,52 @@ class ChatRepository @Inject constructor(
         }
     }
 
-    /** 聊天历史（分页） */
-    suspend fun getChatHistory(
+    /**
+     * 智能体会话列表（每个 chatId 一条，分页；total 为会话数）
+     */
+    suspend fun getChatSessionList(
         pageNum: Int,
         pageSize: Int = ChatConfig.PAGE_SIZE
-    ): Result<ChatHistoryResult> {
+    ): Result<ChatSessionListResult> {
         return try {
-            val response = apiService.getChatHistory(pageNum, pageSize)
+            val response = apiService.getChatSessionList(pageNum, pageSize)
             val body = response.body()
             if (response.isSuccessful && body?.status == "SUCCESS") {
                 Result.success(
-                    ChatHistoryResult(
-                        list = body.data ?: emptyList<ChatHistoryItem>(),
+                    ChatSessionListResult(
+                        list = body.data ?: emptyList(),
                         total = body.total ?: 0
                     )
                 )
             } else {
-                Result.failure(Exception(body?.msg ?: "获取会话记录失败"))
+                Result.failure(Exception(body?.msg ?: "获取会话列表失败"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 某个会话的多轮对话详情（按时间正序分页）
+     * @param chatId 会话 id
+     */
+    suspend fun getChatHistoryDetail(
+        chatId: String,
+        pageNum: Int = 1,
+        pageSize: Int = ChatConfig.DETAIL_PAGE_SIZE
+    ): Result<ChatHistoryDetailResult> {
+        return try {
+            val response = apiService.getChatHistoryDetail(chatId, pageNum, pageSize)
+            val body = response.body()
+            if (response.isSuccessful && body?.status == "SUCCESS") {
+                Result.success(
+                    ChatHistoryDetailResult(
+                        list = body.data ?: emptyList(),
+                        total = body.total ?: 0
+                    )
+                )
+            } else {
+                Result.failure(Exception(body?.msg ?: "获取会话详情失败"))
             }
         } catch (e: Exception) {
             Result.failure(e)

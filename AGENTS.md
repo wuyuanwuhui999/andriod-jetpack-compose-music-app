@@ -140,7 +140,7 @@ Compose Page ──collectAsState()──> ViewModel StateFlow ──viewModelSc
   | 收藏夹里的歌 / 播放记录 | `GET getMusicListByFavoriteId?favoriteId=`、`GET getMusicRecord`、`POST insertMusicRecord` |
   | 音乐圈 | `GET /service/circle/getCircleListByType?type=MUSIC`、`POST insertCircle`；评论/点赞走 `/service/social/*` |
   | 用户 | `POST /service/user/login`、`loginByEmail`、`register`、`updateUser`、`updateAvater`、`updatePassword`、`sendEmailVertifyCode` |
-  | AI | `GET /service/chat/getModelList?companyId=`、`GET getChatHistory`、HTTP 流式 `POST /service/agent/chat` |
+  | AI | `GET /service/chat/getModelList?companyId=`、`GET /service/agent/getChatSessionList`（会话列表分页）、`GET /service/agent/getChatHistoryDetail?chatId=`（会话详情分页）、HTTP 流式 `POST /service/agent/chat` |
 - 分页参数统一 `pageNum`（从 1 开始）/ `pageSize`；返回 `ApiResponse<T>{ data, total, status, msg, token }`。
 - **AI 聊天走 HTTP 流式**：`POST /service/agent/chat`（`text/plain` 流，用 OkHttp 逐块读 `charStream`，不要等整包）。
   请求头 `Authorization: Bearer <jwt>`（网关据此注入 `X-User-Id`）；Body：`{ prompt, chatId, modelId, showThink, tenant_id }`

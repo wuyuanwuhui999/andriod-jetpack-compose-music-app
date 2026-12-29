@@ -4,6 +4,8 @@ import com.player.music.model.AccountLoginRequest
 import com.player.music.model.AiModel
 import com.player.music.model.ApiResponse
 import com.player.music.model.ChatHistoryItem
+import com.player.music.model.ChatHistoryDetailItem
+import com.player.music.model.ChatSessionItem
 import com.player.music.model.Circle
 import com.player.music.model.CircleLike
 import com.player.music.model.Comment
@@ -402,11 +404,22 @@ interface ApiService {
     ): Response<ApiResponse<List<AiModel>>>
 
     /**
-     * 聊天历史（分页，按时间倒序）
+     * 智能体会话列表（GET /service/agent/getChatSessionList，每个 chatId 一条，按最后对话时间倒序分页）
      */
-    @GET("/service/chat/getChatHistory")
-    suspend fun getChatHistory(
+    @GET("/service/agent/getChatSessionList")
+    suspend fun getChatSessionList(
         @Query("pageNum") pageNum: Int = 1,
         @Query("pageSize") pageSize: Int = 10
-    ): Response<ApiResponse<List<ChatHistoryItem>>>
+    ): Response<ApiResponse<List<ChatSessionItem>>>
+
+    /**
+     * 智能体会话详情（GET /service/agent/getChatHistoryDetail，按时间正序分页）
+     * @param chatId 会话 id（会话列表里的 chatId）
+     */
+    @GET("/service/agent/getChatHistoryDetail")
+    suspend fun getChatHistoryDetail(
+        @Query("chatId") chatId: String,
+        @Query("pageNum") pageNum: Int = 1,
+        @Query("pageSize") pageSize: Int = 20
+    ): Response<ApiResponse<List<ChatHistoryDetailItem>>>
 }
