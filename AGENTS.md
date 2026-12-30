@@ -221,7 +221,7 @@ adb logcat -s NetworkLog:* | grep -E "URL|Body"
 ## 10. 已知缺口 / 未完成
 
 - `NotFoundPage`：Flutter 有，Compose 用 NavHost 不需要，未实现。
-- AI 聊天：未做 Markdown/HTML 富文本渲染（只做轻量符号清理），歌单卡片无收藏/点赞，文档上传未做。
+- AI 聊天：正文已支持轻量 Markdown 渲染（`ui/components/MarkdownText.kt`：标题/列表/加粗/斜体/行内代码/代码块/链接/引用/分割线，未做表格、图片、HTML）；歌单卡片无收藏/点赞，文档上传未做。
 - 收藏夹「重命名」：页面有编辑图标，但 Android 侧尚未封装 `updateFavoriteDirectory`，点击提示开发中。
 - 后端数据问题：`getModelList` 返回的模型 `type = online`，后端 `_create_chat_model` 不识别，AI 对话会返回 `Error: 不支持的模型类型 online`（服务端问题，与客户端无关）。
 - **会员（VIP）体系为遗留问题**：客户端未做会员套餐/开通/到期判断，也没有会员页、购买页、到期提醒。

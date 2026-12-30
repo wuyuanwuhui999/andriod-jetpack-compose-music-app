@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -57,6 +58,7 @@ import com.player.music.model.Music
 import com.player.music.navigation.Screens
 import com.player.music.ui.components.Avatar
 import com.player.music.ui.components.AvatarSize
+import com.player.music.ui.components.MarkdownText
 import com.player.music.ui.components.MusicCover
 import com.player.music.ui.theme.Color
 import com.player.music.ui.theme.Dimens
@@ -108,10 +110,10 @@ fun ChatPage(
         Column(modifier = Modifier.fillMaxSize()) {
             // 顶部栏
             ChatHeader(
-                avatar = userAvatar,
                 modelName = models.getOrNull(activeModelIndex)?.modelName ?: "加载中…",
                 onBack = { navController.popBackStack() },
-                onMenuClick = { showMenu = !showMenu }
+                onMenuClick = { showMenu = !showMenu },
+                onModelClick = { showModelDialog = true }
             )
 
             // 对话列表
@@ -199,47 +201,65 @@ fun ChatPage(
 }
 
 /**
- * 顶部：返回 + 头像 + 当前接入模型 + 菜单
+ * 顶部：返回 + 居中「模型名称 ▼」+ 菜单
+ * 三角形用返回图标（icon_back，朝左）逆时针旋转 90° 得到朝下的箭头
  */
 @Composable
 private fun ChatHeader(
-    avatar: String?,
     modelName: String,
     onBack: () -> Unit,
-    onMenuClick: () -> Unit
+    onMenuClick: () -> Unit,
+    onModelClick: () -> Unit
 ) {
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .background(Color.White)
             .statusBarsPadding()
-            .padding(horizontal = Dimens.middleGap, vertical = Dimens.middleGap),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = Dimens.middleGap, vertical = Dimens.middleGap)
     ) {
+        // 左侧返回
         Image(
             painter = painterResource(R.drawable.icon_back),
             contentDescription = "返回",
             modifier = Modifier
+                .align(Alignment.CenterStart)
                 .size(Dimens.middleIconSize)
                 .clickable { onBack() }
         )
-        Spacer(modifier = Modifier.width(Dimens.middleGap))
-        Avatar(avatarUrl = avatar, size = AvatarSize.SMALL)
-        Spacer(modifier = Modifier.width(Dimens.middleGap))
-        Text(
-            text = "当前接入模型：$modelName",
-            color = Color.Black,
-            fontSize = Dimens.normalFontSize,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+
+        // 中间：模型名称 + 向下三角（点击弹出切换模型对话框）
+        Row(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .clickable { onModelClick() }
+                .padding(horizontal = Dimens.bigGap, vertical = Dimens.smallGap),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = modelName,
+                color = Color.Black,
+                fontSize = Dimens.normalFontSize,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.width(Dimens.smallGap))
+            Image(
+                painter = painterResource(R.drawable.icon_back),
+                contentDescription = "切换模型",
+                modifier = Modifier
+                    .size(Dimens.smallIconSize)
+                    .rotate(-90f)
+            )
+        }
+
+        // 右侧菜单
         Image(
             painter = painterResource(R.drawable.icon_menu),
             contentDescription = "菜单",
             colorFilter = ColorFilter.tint(Color.Secondary),
             modifier = Modifier
+                .align(Alignment.CenterEnd)
                 .size(Dimens.middleIconSize)
                 .clickable { onMenuClick() }
         )
@@ -402,8 +422,9 @@ private fun AiBubble(
                         onPlayMusic = onPlayMusic
                     )
                 } else {
-                    Text(
-                        text = ChatContentParser.stripMarkdown(segment.text),
+                    // 正文按 Markdown 渲染（标题/列表/加粗/行内代码/代码块/链接等）
+                    MarkdownText(
+                        markdown = segment.text,
                         color = Color.Black,
                         fontSize = Dimens.normalFontSize
                     )
@@ -483,6 +504,15 @@ private fun MusicCard(
                     ),
                     contentDescription = "播放",
                     modifier = Modifier.size(Dimens.listIconSize)
+                )
+            }
+            // 每首歌之间用白色横线分开
+            if (index != musicList.lastIndex) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(Dimens.borderSize)
+                        .background(Color.White)
                 )
             }
         }

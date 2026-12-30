@@ -58,6 +58,12 @@ object Dimens {
     val vipSheetHeight = 340.dp
     val vipPackageItemHeight = 160.dp
 
+    // Markdown 正文（AI 回复）字号
+    val mdH1 = 19.sp
+    val mdH2 = 17.sp
+    val mdH3 = 15.sp
+    val mdCodeFontSize = 13.sp
+
     // VIP 标签字号与内边距
     val vipTagFontSize = 10.sp
     val vipTagPaddingH = 4.dp
