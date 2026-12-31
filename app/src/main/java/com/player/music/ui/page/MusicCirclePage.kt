@@ -322,7 +322,7 @@ private fun CircleItem(
                                 color = Color.PageBackground,
                                 shape = RoundedCornerShape(Dimens.bigBorderRadius)
                             )
-                            .padding(vertical = Dimens.smallGap),
+                            .padding(Dimens.smallGap),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         MusicCover(
