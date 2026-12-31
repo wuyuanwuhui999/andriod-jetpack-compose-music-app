@@ -89,6 +89,7 @@ fun ChatPage(
     val showHistory by viewModel.showHistory.collectAsState()
     val historyLoading by viewModel.historyLoading.collectAsState()
     val historyHasMore by viewModel.historyHasMore.collectAsState()
+    val sessionLoading by viewModel.sessionLoading.collectAsState()
     val currentMusic by viewModel.player.currentMusic.collectAsState()
     val toastMessage by viewModel.toastMessage.collectAsState()
 
@@ -116,20 +117,43 @@ fun ChatPage(
                 onModelClick = { showModelDialog = true }
             )
 
-            // 对话列表
-            ChatList(
-                messages = messages,
-                thinking = thinking,
-                userAvatar = userAvatar,
-                currentMusicId = currentMusic?.id,
-                onPlayMusic = { list, index ->
-                    viewModel.playMusic(list, index)
-                    navController.navigate(Screens.MusicPlayer.route)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
+            // 对话列表（点击会话记录后加载详情期间显示加载提示）
+            if (sessionLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(
+                            color = Color.Primary,
+                            modifier = Modifier.size(Dimens.middleIconSize),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.height(Dimens.smallGap))
+                        Text(
+                            text = "正在加载会话…",
+                            color = Color.Secondary,
+                            fontSize = Dimens.normalFontSize
+                        )
+                    }
+                }
+            } else {
+                ChatList(
+                    messages = messages,
+                    thinking = thinking,
+                    userAvatar = userAvatar,
+                    currentMusicId = currentMusic?.id,
+                    onPlayMusic = { list, index ->
+                        viewModel.playMusic(list, index)
+                        navController.navigate(Screens.MusicPlayer.route)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+            }
 
             // 深度思考 / 语言切换
             TypeBar(

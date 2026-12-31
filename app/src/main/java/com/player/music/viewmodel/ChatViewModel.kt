@@ -94,6 +94,10 @@ class ChatViewModel @Inject constructor(
     private val _historyLoading = MutableStateFlow(false)
     val historyLoading: StateFlow<Boolean> = _historyLoading.asStateFlow()
 
+    /** 正在加载某个会话的详情（点会话记录条目后） */
+    private val _sessionLoading = MutableStateFlow(false)
+    val sessionLoading: StateFlow<Boolean> = _sessionLoading.asStateFlow()
+
     private val _historyHasMore = MutableStateFlow(false)
     val historyHasMore: StateFlow<Boolean> = _historyHasMore.asStateFlow()
 
@@ -329,54 +333,80 @@ class ChatViewModel @Inject constructor(
         return groups.map { (timeAgo, list) -> ChatHistoryGroup(timeAgo, list) }
     }
 
-    /** 打开某个历史会话：拉该会话的会话详情并填到聊天框 */
+    /**
+     * 打开某个历史会话：调 getChatHistoryDetail 拉该会话的多轮对话并填到聊天框
+     * 先拉第一页立刻展示（与 Swift 端一致），剩余页再依次补齐，避免会话很长时一直空白
+     */
     fun openSession(session: ChatSession) {
         closeConnection()
         chatId = session.chatId
         streamBuffer.setLength(0)
         _thinking.value = false
         _showHistory.value = false
+        _sessionLoading.value = true
         viewModelScope.launch {
+            val firstResult = chatRepository.getChatHistoryDetail(
+                chatId = session.chatId,
+                pageNum = 1,
+                pageSize = ChatConfig.DETAIL_PAGE_SIZE
+            )
+            if (firstResult.isFailure) {
+                _sessionLoading.value = false
+                _toastMessage.value = firstResult.exceptionOrNull()?.message ?: "获取会话详情失败"
+                return@launch
+            }
+            val firstPage = firstResult.getOrNull()
             val detailItems = mutableListOf<ChatHistoryDetailItem>()
-            var page = 1
-            var total = 0
-            while (true) {
+            firstPage?.list?.let { detailItems.addAll(it) }
+            var total = firstPage?.total ?: 0
+            _messages.value = buildSessionMessages(detailItems)
+            _sessionLoading.value = false
+            if (detailItems.isEmpty()) {
+                _toastMessage.value = "该会话暂无聊天记录"
+                return@launch
+            }
+
+            // 按时间正序分页，把剩下的页补齐（带页数上限保护）
+            var page = 2
+            while (detailItems.size < total && page <= MAX_DETAIL_PAGES) {
                 val result = chatRepository.getChatHistoryDetail(
                     chatId = session.chatId,
                     pageNum = page,
                     pageSize = ChatConfig.DETAIL_PAGE_SIZE
                 )
-                if (result.isFailure) {
-                    _toastMessage.value = result.exceptionOrNull()?.message ?: "获取会话详情失败"
-                    break
-                }
                 val detail = result.getOrNull() ?: break
+                if (detail.list.isEmpty()) break
                 detailItems.addAll(detail.list)
                 total = detail.total
-                // 按时间正序分页：一直翻到取完（上限保护，避免异常 total 死循环）
-                if (detailItems.size >= total || detail.list.isEmpty() || page >= MAX_DETAIL_PAGES) break
+                _messages.value = buildSessionMessages(detailItems)
                 page += 1
             }
-            val list = mutableListOf<ChatMessage>()
-            detailItems.forEach { item ->
-                if (!item.prompt.isNullOrBlank()) {
-                    list.add(ChatMessage(role = ChatRole.USER, text = item.prompt ?: ""))
-                }
-                // 详情里的 content 可能带 <think> 与 <music> 标签，拆出思考部分后正文交给气泡渲染
-                val (think, content) = ChatContentParser.splitThink(item.content ?: "")
-                list.add(
-                    ChatMessage(
-                        role = ChatRole.AI,
-                        thinkContent = think,
-                        responseContent = content
-                    )
+        }
+    }
+
+    /**
+     * 会话详情的多轮记录 → 聊天气泡（用户提问 + AI 回复）
+     * 详情里的 content 可能带 <think> 与 <music> 标签，拆出思考部分后正文交给气泡渲染
+     */
+    private fun buildSessionMessages(items: List<ChatHistoryDetailItem>): List<ChatMessage> {
+        val list = mutableListOf<ChatMessage>()
+        items.forEach { item ->
+            if (!item.prompt.isNullOrBlank()) {
+                list.add(ChatMessage(role = ChatRole.USER, text = item.prompt ?: ""))
+            }
+            val (think, content) = ChatContentParser.splitThink(item.content ?: "")
+            list.add(
+                ChatMessage(
+                    role = ChatRole.AI,
+                    thinkContent = think,
+                    responseContent = content
                 )
-            }
-            _messages.value = if (list.isEmpty()) {
-                listOf(ChatMessage(role = ChatRole.AI, responseContent = GREETING))
-            } else {
-                list
-            }
+            )
+        }
+        return if (list.isEmpty()) {
+            listOf(ChatMessage(role = ChatRole.AI, responseContent = GREETING))
+        } else {
+            list
         }
     }
 
