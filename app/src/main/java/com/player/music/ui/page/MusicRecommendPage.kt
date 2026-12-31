@@ -27,6 +27,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,11 +63,26 @@ fun MusicRecommendPage(
     val isLoadingMore by viewModel.isLoadingMore.collectAsState()
     val reachedEnd by viewModel.reachedEnd.collectAsState()
     val toastMessage by viewModel.toastMessage.collectAsState()
+    val errorMessage by viewModel.errorMessage.collectAsState()
 
     LaunchedEffect(toastMessage) {
         toastMessage?.let {
             Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
             viewModel.clearToast()
+        }
+    }
+
+    // 滚动到列表底部（最后 2 项进入可见区）自动加载下一页
+    val shouldLoadMore by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            info.totalItemsCount > 0 && lastVisible >= info.totalItemsCount - 2
+        }
+    }
+    LaunchedEffect(shouldLoadMore, musicList.size, reachedEnd) {
+        if (shouldLoadMore && !reachedEnd && !isLoadingMore && musicList.isNotEmpty()) {
+            viewModel.loadMore()
         }
     }
 
@@ -88,11 +105,20 @@ fun MusicRecommendPage(
                     .background(Color.PageBackground),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "暂无推荐歌曲",
-                    color = Color.Secondary,
-                    fontSize = Dimens.normalFontSize
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = errorMessage ?: "暂无推荐歌曲",
+                        color = Color.Secondary,
+                        fontSize = Dimens.normalFontSize
+                    )
+                    Spacer(modifier = Modifier.height(Dimens.middleGap))
+                    Text(
+                        text = "点击重新加载",
+                        color = Color.Primary,
+                        fontSize = Dimens.normalFontSize,
+                        modifier = Modifier.clickable { viewModel.loadInitialData() }
+                    )
+                }
             }
         }
 

@@ -52,6 +52,10 @@ class MusicRecommendViewModel @Inject constructor(
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
+    // 首屏加载失败原因（空态页面直接显示，方便定位问题）
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
     /** 当前已加载到第几页 */
     private var pageNum = 0
 
@@ -65,6 +69,7 @@ class MusicRecommendViewModel @Inject constructor(
     fun loadInitialData() {
         viewModelScope.launch {
             _isLoading.value = true
+            _errorMessage.value = null
             val result = musicRepository.getMusicPageByRecommend(
                 pageNum = 1,
                 pageSize = PAGE_SIZE
@@ -76,7 +81,9 @@ class MusicRecommendViewModel @Inject constructor(
                 pageNum = 1
                 _reachedEnd.value = _total.value > 0 && _musicList.value.size >= _total.value
             } else {
-                _toastMessage.value = result.exceptionOrNull()?.message ?: "获取推荐歌曲失败"
+                val message = result.exceptionOrNull()?.message ?: "获取推荐歌曲失败"
+                _errorMessage.value = message
+                _toastMessage.value = message
             }
             _isLoading.value = false
         }
