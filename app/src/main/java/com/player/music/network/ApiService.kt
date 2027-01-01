@@ -20,6 +20,7 @@ import com.player.music.model.PlayDurationResult
 import com.player.music.model.UpdateMusicRecordDurationRequest
 import com.player.music.model.MusicRecord
 import com.player.music.model.UserVipInfo
+import com.player.music.model.MusicOrder
 import com.player.music.model.VipOrder
 import com.player.music.model.VipPackage
 import com.player.music.model.MusicAuthor
@@ -246,6 +247,34 @@ interface ApiService {
     suspend fun payVipOrder(
         @Query("orderNo") orderNo: String
     ): Response<ApiResponse<VipOrder>>
+
+    /**
+     * 查询当前用户某首歌的待支付单曲订单（点播放页 VIP 图标时先查）
+     * 没有待支付订单时 hasPendingOrder=false，其余订单字段为 null
+     */
+    @GET("/service/pay/getPendingMusicOrder")
+    suspend fun getPendingMusicOrder(
+        @Query("musicId") musicId: Long
+    ): Response<ApiResponse<MusicOrder>>
+
+    /**
+     * 创建单曲订单（待支付）
+     * @param musicId 歌曲 ID
+     * @return 订单信息（含 orderNo）
+     */
+    @POST("/service/pay/createMusicOrder")
+    suspend fun createMusicOrder(
+        @Query("musicId") musicId: Long
+    ): Response<ApiResponse<MusicOrder>>
+
+    /**
+     * 支付单曲订单（mock 支付，调用即成功并写入已购权益，永久有效）
+     * @param orderNo 订单号
+     */
+    @POST("/service/pay/payMusicOrder")
+    suspend fun payMusicOrder(
+        @Query("orderNo") orderNo: String
+    ): Response<ApiResponse<MusicOrder>>
 
     /**
      * 播放记录（分页，含播放次数 times）

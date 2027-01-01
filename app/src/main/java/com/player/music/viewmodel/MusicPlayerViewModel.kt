@@ -6,6 +6,9 @@ import com.player.music.model.Comment
 import com.player.music.model.FavoriteDirectory
 import com.player.music.model.LoopMode
 import com.player.music.model.Music
+import com.player.music.model.MusicOrder
+import com.player.music.model.VipPurchaseStage
+import com.player.music.model.VipPurchaseState
 import com.player.music.player.MusicPlayerManager
 import com.player.music.repository.MusicRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -56,6 +59,10 @@ class MusicPlayerViewModel @Inject constructor(
 
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
+
+    /** 单曲购买弹窗状态（点播放页 VIP 图标后出现） */
+    private val _vipPurchase = MutableStateFlow(VipPurchaseState())
+    val vipPurchase: StateFlow<VipPurchaseState> = _vipPurchase.asStateFlow()
 
     /** 当前歌曲 id，用于去重 */
     val currentMusicId: StateFlow<Long?> = player.currentMusic
@@ -215,6 +222,110 @@ class MusicPlayerViewModel @Inject constructor(
                 _toastMessage.value = result.exceptionOrNull()?.message ?: "评论失败"
             }
         }
+    }
+
+    // ============ 单曲购买（播放页 VIP 图标） ============
+
+    /**
+     * 点击播放页 VIP 图标：
+     * 先查有没有待支付订单 → 有就直接展示订单信息（「立即付款」）；没有就展示「购买该歌曲 + 价格 + 歌曲名」（「确定」）
+     */
+    fun onVipIconClick() {
+        val music = player.currentMusic.value ?: return
+        // 只有 needVip=1 且当前既不是有效会员也不是已购单曲时才可点
+        if ((music.needVip ?: 0) != 1) return
+        if (music.isVip == true || music.isPurchased == true) return
+        if (_vipPurchase.value.loading) return
+
+        viewModelScope.launch {
+            _vipPurchase.value = VipPurchaseState(
+                visible = true,
+                stage = VipPurchaseStage.NEW_ORDER,
+                music = music,
+                loading = true
+            )
+            val result = musicRepository.getPendingMusicOrder(music.id)
+            if (result.isFailure) {
+                _vipPurchase.value = VipPurchaseState()
+                _toastMessage.value = result.exceptionOrNull()?.message ?: "查询待支付订单失败"
+                return@launch
+            }
+            val order = result.getOrNull()
+            _vipPurchase.value = if (order?.hasPendingOrder == true) {
+                VipPurchaseState(
+                    visible = true,
+                    stage = VipPurchaseStage.ORDER_EXISTS,
+                    order = order,
+                    music = music
+                )
+            } else {
+                VipPurchaseState(
+                    visible = true,
+                    stage = VipPurchaseStage.NEW_ORDER,
+                    music = music
+                )
+            }
+        }
+    }
+
+    /**
+     * 弹窗「确定 / 立即付款」按钮：
+     * 新订单阶段 → createMusicOrder 下单，成功后按钮变「立即付款」；
+     * 有待支付订单 / 已下单阶段 → payMusicOrder 支付
+     */
+    fun onVipDialogConfirm() {
+        val state = _vipPurchase.value
+        if (state.loading) return
+        when (state.stage) {
+            VipPurchaseStage.NEW_ORDER -> createMusicOrder()
+            VipPurchaseStage.ORDER_EXISTS, VipPurchaseStage.PAY_READY -> payMusicOrder()
+        }
+    }
+
+    /** 下单（createMusicOrder）*/
+    private fun createMusicOrder() {
+        val music = _vipPurchase.value.music ?: return
+        viewModelScope.launch {
+            _vipPurchase.value = _vipPurchase.value.copy(loading = true)
+            val result = musicRepository.createMusicOrder(music.id)
+            if (result.isSuccess) {
+                _vipPurchase.value = _vipPurchase.value.copy(
+                    stage = VipPurchaseStage.PAY_READY,
+                    order = result.getOrNull(),
+                    loading = false
+                )
+            } else {
+                _vipPurchase.value = _vipPurchase.value.copy(loading = false)
+                _toastMessage.value = result.exceptionOrNull()?.message ?: "创建订单失败"
+            }
+        }
+    }
+
+    /** 支付（payMusicOrder，mock）：成功后再拉一次详情 → 图标变已购、播放完整版 */
+    private fun payMusicOrder() {
+        val orderNo = _vipPurchase.value.order?.orderNo
+        if (orderNo.isNullOrBlank()) {
+            _toastMessage.value = "订单号为空，无法支付"
+            return
+        }
+        viewModelScope.launch {
+            _vipPurchase.value = _vipPurchase.value.copy(loading = true)
+            val result = musicRepository.payMusicOrder(orderNo)
+            if (result.isSuccess) {
+                _vipPurchase.value = VipPurchaseState()
+                _toastMessage.value = result.getOrNull()?.let { "支付成功，已购买该单曲" } ?: "支付成功"
+                // 重新拉详情：isPurchased 变 true、localPlayUrl 下发完整地址 → 图标变 icon_vip_active 并播放完整歌曲
+                player.reloadCurrentDetail()
+            } else {
+                _vipPurchase.value = _vipPurchase.value.copy(loading = false)
+                _toastMessage.value = result.exceptionOrNull()?.message ?: "支付失败"
+            }
+        }
+    }
+
+    /** 关闭单曲购买弹窗 */
+    fun dismissVipDialog() {
+        _vipPurchase.value = VipPurchaseState()
     }
 
     fun clearToast() {

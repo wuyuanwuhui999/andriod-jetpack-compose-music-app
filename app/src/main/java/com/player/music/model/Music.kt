@@ -30,6 +30,12 @@ data class Music(
     @SerializedName("localPreviewUrl") val localPreviewUrl: String? = null,
     /** 本次返回的 localPlayUrl 是否为试听地址（试听只有整首的一半长度） */
     @SerializedName("isPreview") val isPreview: Boolean? = null,
+    /** 单曲价格（元，0=不单卖）：getMusicDetail 返回 */
+    @SerializedName("price") val price: Double? = null,
+    /** 当前用户是否有效会员：仅 getMusicDetail 返回 */
+    @SerializedName("isVip") val isVip: Boolean? = null,
+    /** 当前用户是否已购该单曲（永久有效）：仅 getMusicDetail 返回 */
+    @SerializedName("isPurchased") val isPurchased: Boolean? = null,
     /**
      * 歌曲所属分类 ID：只有 getMusicListByCategoryId（分类歌曲列表）会返回，
      * 搜索 / 按歌手查询等接口返回的音乐没有这个字段；播放时回传给 insertMusicRecord

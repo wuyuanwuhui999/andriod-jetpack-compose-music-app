@@ -5,6 +5,7 @@ import com.player.music.model.PlayDurationResult
 import com.player.music.model.UpdateMusicRecordDurationRequest
 import com.player.music.model.MusicRecord
 import com.player.music.model.UserVipInfo
+import com.player.music.model.MusicOrder
 import com.player.music.model.VipOrder
 import com.player.music.model.VipPackage
 import com.player.music.model.MusicAuthor
@@ -240,6 +241,60 @@ class MusicRepository @Inject constructor(
                 Result.success(data)
             } else {
                 Result.failure(Exception(body?.msg ?: "支付失败"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 查询当前用户某首歌的待支付单曲订单
+     */
+    suspend fun getPendingMusicOrder(musicId: Long): Result<MusicOrder> {
+        return try {
+            val response = apiService.getPendingMusicOrder(musicId)
+            val body = response.body()
+            val data = body?.data
+            if (response.isSuccessful && body?.status == "SUCCESS" && data != null) {
+                Result.success(data)
+            } else {
+                Result.failure(Exception(body?.msg ?: "查询待支付订单失败"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 创建单曲订单（待支付）
+     */
+    suspend fun createMusicOrder(musicId: Long): Result<MusicOrder> {
+        return try {
+            val response = apiService.createMusicOrder(musicId)
+            val body = response.body()
+            val data = body?.data
+            if (response.isSuccessful && body?.status == "SUCCESS" && data != null) {
+                Result.success(data)
+            } else {
+                Result.failure(Exception(body?.msg ?: "创建单曲订单失败"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 支付单曲订单（mock 支付，支付成功后永久拥有该单曲）
+     */
+    suspend fun payMusicOrder(orderNo: String): Result<MusicOrder> {
+        return try {
+            val response = apiService.payMusicOrder(orderNo)
+            val body = response.body()
+            val data = body?.data
+            if (response.isSuccessful && body?.status == "SUCCESS") {
+                Result.success(data ?: MusicOrder())
+            } else {
+                Result.failure(Exception(body?.msg ?: "支付单曲订单失败"))
             }
         } catch (e: Exception) {
             Result.failure(e)

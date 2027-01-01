@@ -182,6 +182,10 @@ class MusicPlayerManager @Inject constructor(
                 playUrl = detail.playUrl,
                 duration = durationSec,
                 needVip = detail.needVip,
+                // 单曲购买相关：价格 / 是否会员 / 是否已购（播放页 VIP 图标与购买流程用）
+                price = detail.price,
+                isVip = detail.isVip,
+                isPurchased = detail.isPurchased,
                 isPreview = isPreviewSong,
                 lyrics = detail.lyrics ?: music.lyrics,
                 isLike = detail.isLike
@@ -269,6 +273,16 @@ class MusicPlayerManager @Inject constructor(
      * - 删除的是当前之前的歌曲：当前下标前移一位
      * - 删空后停止播放并清空当前歌曲
      */
+    /**
+     * 重新拉一次当前歌曲的详情并重新播放（单曲购买/会员变化后调用）：
+     * 详情里的 isVip / isPurchased / localPlayUrl 会刷新，会员歌付款后即可播放完整版
+     */
+    fun reloadCurrentDetail(autoPlay: Boolean = true) {
+        val index = _playIndex.value
+        if (index !in _playlist.value.indices) return
+        playAt(index, autoPlay = autoPlay)
+    }
+
     fun removeAt(index: Int) {
         val list = _playlist.value
         if (index !in list.indices) return

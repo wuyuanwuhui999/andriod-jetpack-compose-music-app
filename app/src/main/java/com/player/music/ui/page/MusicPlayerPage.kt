@@ -69,9 +69,12 @@ import com.player.music.model.Comment
 import com.player.music.model.FavoriteDirectory
 import com.player.music.model.LoopMode
 import com.player.music.model.Music
+import com.player.music.model.VipPurchaseStage
+import com.player.music.model.VipPurchaseState
 import com.player.music.navigation.Screens
 import com.player.music.ui.components.Avatar
 import com.player.music.ui.components.AvatarSize
+import com.player.music.ui.components.CustomAlertDialog
 import com.player.music.ui.components.InputDialog
 import com.player.music.ui.theme.Color
 import com.player.music.ui.theme.Dimens
@@ -104,6 +107,7 @@ fun MusicPlayerPage(
     val favoriteDirectories by viewModel.favoriteDirectories.collectAsState()
     val toastMessage by viewModel.toastMessage.collectAsState()
     val playlist by viewModel.playlist.collectAsState()
+    val vipPurchase by viewModel.vipPurchase.collectAsState()
 
     var showCommentSheet by remember { mutableStateOf(false) }
     var showFavoriteSheet by remember { mutableStateOf(false) }
@@ -258,6 +262,17 @@ fun MusicPlayerPage(
                 ) {
                     viewModel.loadFavoriteDirectories()
                     showFavoriteSheet = true
+                }
+
+                // 会员歌曲：显示 VIP 图标（needVip=1 才显示；已会员/已购显示 active 且不可点）
+                if ((music?.needVip ?: 0) == 1) {
+                    val vipActive = music?.isVip == true || music?.isPurchased == true
+                    PlayerAction(
+                        iconRes = if (vipActive) R.drawable.icon_vip_active else R.drawable.icon_vip,
+                        description = if (vipActive) "VIP" else "购买单曲",
+                        modifier = Modifier.weight(1f),
+                        enabled = !vipActive
+                    ) { viewModel.onVipIconClick() }
                 }
             }
 
@@ -440,6 +455,15 @@ fun MusicPlayerPage(
                 showCreateDirectory = false
             },
             onDismiss = { showCreateDirectory = false }
+        )
+    }
+
+    // 单曲购买弹窗（点 VIP 图标后）
+    if (vipPurchase.visible) {
+        VipPurchaseDialog(
+            state = vipPurchase,
+            onConfirm = { viewModel.onVipDialogConfirm() },
+            onDismiss = { viewModel.dismissVipDialog() }
         )
     }
 
@@ -640,6 +664,7 @@ private fun PlayerAction(
     iconRes: Int,
     description: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
@@ -648,7 +673,7 @@ private fun PlayerAction(
             contentDescription = description,
             modifier = Modifier
                 .size(Dimens.middleIconSize)
-                .clickable { onClick() }
+                .clickable(enabled = enabled) { onClick() }
         )
     }
 }
@@ -1106,6 +1131,92 @@ private fun FavoriteSheet(
                     color = Color.White,
                     fontSize = Dimens.normalFontSize
                 )
+            }
+        }
+    }
+}
+
+/**
+ * 单曲购买弹窗（对应 DialogComponent）：
+ * - NEW_ORDER：购买该歌曲 + 价格 + 歌曲名，按钮「确定」→ createMusicOrder
+ * - ORDER_EXISTS：待支付订单信息（订单号/歌曲/金额），按钮「立即付款」→ payMusicOrder
+ * - PAY_READY：刚下完单，按钮「立即付款」→ payMusicOrder
+ */
+@Composable
+private fun VipPurchaseDialog(
+    state: VipPurchaseState,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val order = state.order
+    val music = state.music
+    val songName = order?.songName?.takeIf { it.isNotBlank() } ?: music?.songName.orEmpty()
+    val price = order?.price ?: music?.price ?: 0.0
+    val priceText = "¥" + String.format(java.util.Locale.CHINA, "%.2f", price)
+
+    val title = when (state.stage) {
+        VipPurchaseStage.ORDER_EXISTS -> "待支付订单"
+        VipPurchaseStage.NEW_ORDER -> "购买单曲"
+        VipPurchaseStage.PAY_READY -> "确认支付"
+    }
+    val confirmText = when {
+        state.loading -> "处理中…"
+        state.stage == VipPurchaseStage.NEW_ORDER -> "确定"
+        else -> "立即付款"
+    }
+
+    CustomAlertDialog(
+        title = title,
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
+        confirmText = confirmText
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            if (state.stage == VipPurchaseStage.NEW_ORDER) {
+                Text(
+                    text = "购买该歌曲",
+                    color = Color.Black,
+                    fontSize = Dimens.bigFontSize
+                )
+                Spacer(modifier = Modifier.height(Dimens.smallGap))
+            }
+            if (price > 0) {
+                Text(
+                    text = priceText,
+                    color = Color.Primary,
+                    fontSize = Dimens.bigFontSize
+                )
+                Spacer(modifier = Modifier.height(Dimens.smallGap))
+            }
+            if (songName.isNotBlank()) {
+                Text(
+                    text = songName,
+                    color = Color.Black,
+                    fontSize = Dimens.normalFontSize,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (!order?.orderNo.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(Dimens.smallGap))
+                Text(
+                    text = "订单号：${order?.orderNo}",
+                    color = Color.Secondary,
+                    fontSize = Dimens.normalFontSize,
+                    textAlign = TextAlign.Center
+                )
+                if (!order?.createTime.isNullOrBlank()) {
+                    Text(
+                        text = "下单时间：${order?.createTime}",
+                        color = Color.Secondary,
+                        fontSize = Dimens.normalFontSize,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
         }
     }
