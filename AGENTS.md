@@ -114,7 +114,7 @@ Compose Page ──collectAsState()──> ViewModel StateFlow ──viewModelSc
 | `music_classify?...` | MusicClassifyListPage.kt | MusicClassifyListViewModel | 某分类歌曲列表（首页模块「更多」） |
 | `music_favorite?...` | MusicFavoriteListPage.kt | MusicFavoriteListViewModel | 收藏夹内歌曲列表 |
 | `music_record` | RecordMusicPage.kt | RecordMusicViewModel | 最近听过的歌曲（含「听过 N 次」） |
-| `chat` | ChatPage.kt | ChatViewModel | AI 聊天：WS 流式、深度思考、模型切换、会话记录抽屉、`<music>` 歌单卡片 |
+| `chat` | ChatPage.kt | ChatViewModel | AI 聊天：HTTP 流式（POST /service/agent/chat）、模型切换、会话记录抽屉、Markdown 正文、`<music>` 歌单卡片 |
 | `user` | UserPage.kt | UserViewModel | 用户信息（头像上传、字段编辑、退出登录） |
 | `edit?...` | EditPage.kt | MainViewModel + UserViewModel | 通用单字段编辑页（昵称/电话/邮箱/地区/签名） |
 | `update_password` | UpdatePasswordPage.kt | UpdatePasswordViewModel | 修改密码 |
@@ -143,10 +143,12 @@ Compose Page ──collectAsState()──> ViewModel StateFlow ──viewModelSc
   | AI | `GET /service/chat/getModelList?companyId=`、`GET /service/agent/getChatSessionList`（会话列表分页）、`GET /service/agent/getChatHistoryDetail?chatId=`（会话详情分页）、HTTP 流式 `POST /service/agent/chat` |
 - 分页参数统一 `pageNum`（从 1 开始）/ `pageSize`；返回 `ApiResponse<T>{ data, total, status, msg, token }`。
 - **AI 聊天走 HTTP 流式**：`POST /service/agent/chat`（`text/plain` 流，用 OkHttp 逐块读 `charStream`，不要等整包）。
-  请求头 `Authorization: Bearer <jwt>`（网关据此注入 `X-User-Id`）；Body：`{ prompt, chatId, modelId, showThink, tenant_id }`
-  （`tenant_id` 固定 `"music"`，见 `ChatConfig.TENANT_ID`）。响应逐块返回文本，结尾带 `[completed]` 结束标记
+  请求头 `Authorization: Bearer <jwt>`（网关据此注入 `X-User-Id`）；Body：`{ prompt, chatId, modelId }`
+  （2026-01 起后端已移除 `showThink` / `tenant_id` 入参：思考模式固定关闭、租户固定 `music`，前端也不再传）。响应逐块返回文本，结尾带 `[completed]` 结束标记
   （可能被拆到多个 chunk，需按拼接后的缓冲整体判断）；思考内容包在 `<think>...</think>`，歌单包在 `<music>[...]</music>`（JSON 数组）。
   读超时单独放宽到 5 分钟（大模型思考期间可能长时间无数据）。
+  **两个坑**：① `chatStream` 不能自己再设置 `Authorization` 头 —— `NetworkInterceptor` 已经加了，重复头会被 nginx 直接判 `400 Bad Request`；
+  ② 流式请求的 OkHttpClient 要移除 `DetailedLoggingInterceptor`，它会把响应体整包读进内存再打日志，导致流式变成整段返回。
 
 ---
 

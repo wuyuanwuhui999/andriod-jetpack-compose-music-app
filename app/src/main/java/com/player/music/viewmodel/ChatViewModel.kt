@@ -64,14 +64,6 @@ class ChatViewModel @Inject constructor(
     private val _thinking = MutableStateFlow(false)
     val thinking: StateFlow<Boolean> = _thinking.asStateFlow()
 
-    /** 深度思考开关 */
-    private val _showThink = MutableStateFlow(false)
-    val showThink: StateFlow<Boolean> = _showThink.asStateFlow()
-
-    /** 回复语言：zh / en */
-    private val _language = MutableStateFlow("zh")
-    val language: StateFlow<String> = _language.asStateFlow()
-
     // ============ 模型 ============
 
     private val _models = MutableStateFlow<List<AiModel>>(emptyList())
@@ -149,14 +141,6 @@ class ChatViewModel @Inject constructor(
         _input.value = ""
     }
 
-    fun toggleThink() {
-        _showThink.value = !_showThink.value
-    }
-
-    fun toggleLanguage() {
-        _language.value = if (_language.value == "zh") "en" else "zh"
-    }
-
     fun selectModel(index: Int) {
         if (index in _models.value.indices) _activeModelIndex.value = index
     }
@@ -206,11 +190,9 @@ class ChatViewModel @Inject constructor(
             closeConnection()
             val modelId = _models.value.getOrNull(_activeModelIndex.value)?.id ?: ""
             chatCall = chatRepository.chatStream(
-                token = token,
                 prompt = pendingPrompt,
                 chatId = chatId,
                 modelId = modelId,
-                showThink = _showThink.value,
                 onChunk = { chunk -> onStreamChunk(chunk) },
                 onCompleted = { finishStream() },
                 onError = { message -> onStreamError(message) }

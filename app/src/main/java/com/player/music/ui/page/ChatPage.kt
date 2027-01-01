@@ -3,7 +3,6 @@ package com.player.music.ui.page
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,8 +79,6 @@ fun ChatPage(
     val messages by viewModel.messages.collectAsState()
     val input by viewModel.input.collectAsState()
     val thinking by viewModel.thinking.collectAsState()
-    val showThink by viewModel.showThink.collectAsState()
-    val language by viewModel.language.collectAsState()
     val models by viewModel.models.collectAsState()
     val activeModelIndex by viewModel.activeModelIndex.collectAsState()
     val userAvatar by viewModel.userAvatar.collectAsState()
@@ -154,14 +151,6 @@ fun ChatPage(
                         .weight(1f)
                 )
             }
-
-            // 深度思考 / 语言切换
-            TypeBar(
-                showThink = showThink,
-                language = language,
-                onToggleThink = { viewModel.toggleThink() },
-                onToggleLanguage = { viewModel.toggleLanguage() }
-            )
 
             // 输入栏
             InputBar(
@@ -540,81 +529,6 @@ private fun MusicCard(
                 )
             }
         }
-    }
-}
-
-/**
- * 深度思考 / 语言切换
- */
-@Composable
-private fun TypeBar(
-    showThink: Boolean,
-    language: String,
-    onToggleThink: () -> Unit,
-    onToggleLanguage: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Color.PageBackground)
-            .padding(horizontal = Dimens.middleGap, vertical = Dimens.smallGap),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.middleGap),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Chip(
-            text = "深度思考",
-            active = showThink,
-            onClick = onToggleThink
-        )
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(Dimens.bigBorderRadius))
-                .background(Color.White)
-                .border(
-                    width = Dimens.borderSize,
-                    color = Color.DisableColor,
-                    shape = RoundedCornerShape(Dimens.bigBorderRadius)
-                )
-                .clickable { onToggleLanguage() }
-                .padding(horizontal = Dimens.middleGap, vertical = Dimens.smallGap),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = if (language == "zh") "中文" else "En",
-                color = Color.Black,
-                fontSize = Dimens.normalFontSize
-            )
-            Spacer(modifier = Modifier.width(Dimens.smallGap))
-            Image(
-                painter = painterResource(R.drawable.icon_switch),
-                contentDescription = "切换语言",
-                colorFilter = ColorFilter.tint(Color.Secondary),
-                modifier = Modifier.size(Dimens.smallIconSize)
-            )
-        }
-    }
-}
-
-@Composable
-private fun Chip(text: String, active: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(Dimens.bigBorderRadius))
-            .background(Color.White)
-            .border(
-                width = Dimens.borderSize,
-                color = if (active) Color.Primary else Color.DisableColor,
-                shape = RoundedCornerShape(Dimens.bigBorderRadius)
-            )
-            .clickable { onClick() }
-            .padding(horizontal = Dimens.middleGap, vertical = Dimens.smallGap),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            color = if (active) Color.Primary else Color.Secondary,
-            fontSize = Dimens.normalFontSize
-        )
     }
 }
 

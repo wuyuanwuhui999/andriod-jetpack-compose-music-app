@@ -10,9 +10,6 @@ object ChatConfig {
     /** 智能体对话路径（HTTP 流式 POST，响应 text/plain，结尾带 [completed]） */
     const val AGENT_CHAT_PATH = "/service/agent/chat"
 
-    /** 智能体租户 ID（后端固定为 music） */
-    const val TENANT_ID = "music"
-
     /** 流式结束标记 */
     const val COMPLETED_MARKER = "[completed]"
 

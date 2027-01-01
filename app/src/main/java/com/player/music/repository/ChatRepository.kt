@@ -1,6 +1,7 @@
 package com.player.music.repository
 
 import com.player.music.config.ChatConfig
+import com.player.music.di.DetailedLoggingInterceptor
 import com.player.music.config.Config
 import com.player.music.model.AiModel
 import com.player.music.model.ChatHistoryDetailResult
@@ -96,18 +97,17 @@ class ChatRepository @Inject constructor(
     /**
      * 智能体 HTTP 流式对话（POST /service/agent/chat）
      *
-     * 入参与原 WebSocket 接口一致：prompt / chatId / modelId / showThink / tenant_id；
+     * 入参：prompt / chatId / modelId（后端 2026-01 起已移除 showThink、tenant_id，思考模式固定关闭）；
      * 响应是 text/plain 流式文本，各段文本通过 [onChunk] 依次回调，结尾带 [completed] 结束标记
      * （标记可能被拆到多个 chunk 里，由调用方拼好后判断），流结束回调 [onCompleted]。
      *
+     * 鉴权由 OkHttp 的 NetworkInterceptor 统一加 Authorization 头（本方法不再单独设置，避免重复头导致 nginx 400）
      * @return Call，可用于取消本次请求
      */
     fun chatStream(
-        token: String,
         prompt: String,
         chatId: String,
         modelId: String,
-        showThink: Boolean,
         onChunk: (String) -> Unit,
         onCompleted: () -> Unit,
         onError: (String) -> Unit
@@ -116,20 +116,20 @@ class ChatRepository @Inject constructor(
             put("prompt", prompt)
             put("chatId", chatId)
             put("modelId", modelId)
-            put("showThink", showThink)
-            put("tenant_id", ChatConfig.TENANT_ID)
         }
         val request = Request.Builder()
             .url("${Config.BASE_URL}${ChatConfig.AGENT_CHAT_PATH}")
-            // 网关按 Authorization 解析用户身份并注入 X-User-Id
-            .header("Authorization", "Bearer $token")
+            // 注意：Authorization 由 NetworkInterceptor 统一添加，这里不要再加一次，
+            // 重复的 Authorization 头 nginx 会直接返回 400 Bad Request
             .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
 
-        // 流式响应随时可能停顿较久（大模型思考），单独放宽读超时，其它配置沿用全局 client
-        val client = okHttpClient.newBuilder()
+        // 流式响应随时可能停顿较久，单独放宽读超时；同时去掉全局的日志拦截器：
+        // DetailedLoggingInterceptor 会把响应体整体读到内存再打日志，流式响应会被它缓冲住（变成整段返回）
+        val builder = okHttpClient.newBuilder()
             .readTimeout(STREAM_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .build()
+        builder.interceptors().removeAll { it is DetailedLoggingInterceptor }
+        val client = builder.build()
 
         val call = client.newCall(request)
         call.enqueue(object : Callback {
