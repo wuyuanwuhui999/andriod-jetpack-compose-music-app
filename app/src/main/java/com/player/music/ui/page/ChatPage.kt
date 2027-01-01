@@ -67,8 +67,8 @@ import com.player.music.viewmodel.ChatViewModel
 /**
  * AI 聊天页（首页搜索栏右侧 AI 图标进入）
  * 对应 Flutter 端 lib/pages/ChatPage.dart + uni-app 端 pages/ChatPage.vue：
- * 顶部模型切换 / 会话记录，气泡列表（深度思考内容 + 正文 + <music> 歌单卡片），
- * 底部深度思考 / 中英文切换 + 输入框 + 发送，新会话按钮，会话记录抽屉（按时间分组、分页）
+ * 顶部模型切换 / 会话记录，气泡列表（正文 Markdown + <music> 歌单卡片），
+ * 底部输入框 + 发送，新会话按钮，会话记录抽屉（按时间分组、分页）
  */
 @Composable
 fun ChatPage(
