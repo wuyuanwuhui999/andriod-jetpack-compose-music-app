@@ -531,7 +531,9 @@ fun MusicUserPage(
         ModalBottomSheet(
             onDismissRequest = { showVipPackages = false },
             sheetState = sheetState,
-            containerColor = Color.White
+            containerColor = Color.White,
+            // 去掉默认拖拽条：它的上下内边距会让标题栏变高、标题显得偏下
+            dragHandle = null
         ) {
             VipPackageSheet(
                 packages = vipPackages,
@@ -1148,18 +1150,22 @@ private fun VipPackageSheet(
             .height(Dimens.vipSheetHeight)
             .background(Color.PageBackground)
     ) {
-        // 标题栏：白色背景
-        Text(
-            text = "购买会员",
-            color = Color.Black,
-            fontSize = Dimens.bigFontSize,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
+        // 标题栏：白色背景，固定高度 + 文字垂直居中（避免上下内边距把标题顶偏）
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color.White)
-                .padding(vertical = Dimens.middleGap)
-        )
+                .height(Dimens.inputHeight)
+                .background(Color.White),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "购买会员",
+                color = Color.Black,
+                fontSize = Dimens.bigFontSize,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+        }
 
         // 内容区：灰色背景，套餐之间间隔 middleGap
         Box(
