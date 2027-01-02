@@ -2,7 +2,7 @@
 
 > 目标是让一个没看过这个仓库的 AI 编码助手（Codex / Claude Code / Cursor / Gemini CLI 等）**在 5 分钟内**知道：这是什么项目、代码怎么分层、页面在哪里、接口怎么调、改一个功能要动哪些文件、怎么验证、有哪些坑。
 >
-> 项目：**Android 音乐 App（Jetpack Compose）** · 包名 `com.player.music` · 应用名「Music」· 版本 1.0
+> 项目：**Android 音乐 App（Jetpack Compose）** · 包名 `com.player.music` · 应用名「听了么」（`res/values/strings.xml` 的 `app_name`）· 版本 1.0
 > 同一位作者的平行实现：Flutter 版 `flutter-music-app-ui`、uni-app Vue3 版 `uniapp-vite-vue3-ts-music-app-ui`，功能基本一一对应，**移植新页面时以它们为准**。
 
 ---
@@ -93,7 +93,7 @@ Compose Page ──collectAsState()──> ViewModel StateFlow ──viewModelSc
 
 | 路由 | 页面文件 | ViewModel | 入口 / 说明 |
 | --- | --- | --- | --- |
-| `launch` | LaunchPage.kt | MainViewModel | 启动页：校验本地 token |
+| `launch` | LaunchPage.kt | MainViewModel | 启动页（欢迎页）：白底 + 居中欢迎图 `icon_welcome`，校验本地 token |
 | `login` | LoginPage.kt | LoginViewModel | 账号密码 / 邮箱验证码登录 |
 | `register` | RegisterPage.kt | RegisterViewModel | 注册 |
 | `forget_password` | ForgetPasswordPage.kt | ForgetPasswordViewModel | 忘记密码（发验证码） |

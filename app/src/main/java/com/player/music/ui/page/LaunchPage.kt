@@ -3,12 +3,7 @@ package com.player.music.ui.page
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -20,11 +15,11 @@ import androidx.navigation.NavHostController
 import com.player.music.R
 import com.player.music.navigation.Screens
 import com.player.music.ui.theme.Color
-import com.player.music.ui.theme.Dimens
 import com.player.music.viewmodel.MainViewModel
 
 /**
- * 启动页：展示 logo，并校验本地 token 决定进入首页还是登录页
+ * 启动页（欢迎页）：白色背景 + 居中展示欢迎图 icon_welcome，
+ * 同时校验本地 token 决定进入首页还是登录页
  */
 @Composable
 fun LaunchPage(
@@ -58,24 +53,18 @@ fun LaunchPage(
         }
     }
 
+    // 页面背景白色，欢迎图（自带白底）居中显示
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.White),
         contentAlignment = Alignment.Center
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Image(
-                painter = painterResource(R.drawable.icon_logo),
-                contentDescription = "logo",
-                modifier = Modifier.size(Dimens.bigIconSize),
-                contentScale = ContentScale.Fit
-            )
-            Spacer(modifier = Modifier.height(Dimens.bigGap))
-            Text(
-                text = "欢迎使用",
-                fontSize = Dimens.bigFontSize
-            )
-        }
+        Image(
+            painter = painterResource(R.drawable.icon_welcome),
+            contentDescription = "听了么",
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Fit
+        )
     }
 }

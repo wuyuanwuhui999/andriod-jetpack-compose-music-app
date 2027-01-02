@@ -67,7 +67,7 @@
 
 | 模块 | 状态 | 说明 |
 |------|------|------|
-| 启动页 LaunchPage | ✅ 已完成 | logo + 欢迎使用，本地 token 校验后自动登录 |
+| 启动页 LaunchPage | ✅ 已完成 | 白色背景 + 居中展示欢迎图 icon_welcome（对应 SwiftUI WelcomePage），本地 token 校验后自动登录 |
 | 登录 LoginPage | ✅ 已完成 | 账号密码登录 / 邮箱验证码登录，登录成功进入首页 |
 | 注册 RegisterPage | ✅ 已完成 | 账号、用户名、密码、邮箱、电话、性别、生日、地区、签名，注册成功进入首页 |
 | 忘记密码 ForgetPasswordPage | ✅ 已完成 | 邮箱发送验证码 |
