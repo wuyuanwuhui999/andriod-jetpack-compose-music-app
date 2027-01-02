@@ -1151,6 +1151,9 @@ private fun VipPurchaseDialog(
     val order = state.order
     val music = state.music
     val songName = order?.songName?.takeIf { it.isNotBlank() } ?: music?.songName.orEmpty()
+    val authorName = order?.authorName?.takeIf { it.isNotBlank() } ?: music?.authorName.orEmpty()
+    // 歌曲名称左边显示歌手，格式「歌手 - 歌曲名称」
+    val songText = listOf(authorName, songName).filter { it.isNotBlank() }.joinToString(" - ")
     val price = order?.price ?: music?.price ?: 0.0
     val priceText = "¥" + String.format(java.util.Locale.CHINA, "%.2f", price)
 
@@ -1191,9 +1194,9 @@ private fun VipPurchaseDialog(
                 )
                 Spacer(modifier = Modifier.height(Dimens.smallGap))
             }
-            if (songName.isNotBlank()) {
+            if (songText.isNotBlank()) {
                 Text(
-                    text = songName,
+                    text = songText,
                     color = Color.Black,
                     fontSize = Dimens.normalFontSize,
                     textAlign = TextAlign.Center,
