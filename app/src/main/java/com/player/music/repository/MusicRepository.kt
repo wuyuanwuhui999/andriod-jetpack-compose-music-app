@@ -248,6 +248,42 @@ class MusicRepository @Inject constructor(
     }
 
     /**
+     * 查询当前用户待支付的会员订单
+     */
+    suspend fun getPendingVipOrder(): Result<VipOrder> {
+        return try {
+            val response = apiService.getPendingVipOrder()
+            val body = response.body()
+            val data = body?.data
+            if (response.isSuccessful && body?.status == "SUCCESS" && data != null) {
+                Result.success(data)
+            } else {
+                Result.failure(Exception(body?.msg ?: "查询待支付会员订单失败"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 取消待支付的会员订单
+     */
+    suspend fun cancelVipOrder(orderNo: String): Result<VipOrder> {
+        return try {
+            val response = apiService.cancelVipOrder(orderNo)
+            val body = response.body()
+            val data = body?.data
+            if (response.isSuccessful && body?.status == "SUCCESS") {
+                Result.success(data ?: VipOrder())
+            } else {
+                Result.failure(Exception(body?.msg ?: "取消订单失败"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
      * 查询当前用户某首歌的待支付单曲订单
      */
     suspend fun getPendingMusicOrder(musicId: Long): Result<MusicOrder> {

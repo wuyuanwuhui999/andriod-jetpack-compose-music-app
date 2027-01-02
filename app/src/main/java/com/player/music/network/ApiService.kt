@@ -240,6 +240,22 @@ interface ApiService {
     ): Response<ApiResponse<VipOrder>>
 
     /**
+     * 查询当前用户待支付的会员订单（点「我的」页购物车图标时先查）
+     * 没有待支付订单时 hasPendingOrder=false，其余订单字段为 null
+     */
+    @GET("/service/pay/getPendingVipOrder")
+    suspend fun getPendingVipOrder(): Response<ApiResponse<VipOrder>>
+
+    /**
+     * 取消待支付的会员订单（待支付 -> 已取消；已支付不能取消）
+     * @param orderNo 订单号
+     */
+    @POST("/service/pay/cancelVipOrder")
+    suspend fun cancelVipOrder(
+        @Query("orderNo") orderNo: String
+    ): Response<ApiResponse<VipOrder>>
+
+    /**
      * 支付会员订单（mock 支付，调用即成功并开通/续费会员）
      * @param orderNo 订单号
      */

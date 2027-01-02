@@ -65,6 +65,7 @@ import com.player.music.model.Music
 import com.player.music.model.MusicAuthor
 import com.player.music.model.User
 import com.player.music.model.UserVipInfo
+import com.player.music.model.VipOrder
 import com.player.music.model.VipPackage
 import com.player.music.navigation.Screens
 import com.player.music.ui.components.Avatar
@@ -124,7 +125,10 @@ fun MusicUserPage(
     val vipOrder by viewModel.vipOrder.collectAsState()
     val vipOrdering by viewModel.vipOrdering.collectAsState()
     val vipPaying by viewModel.vipPaying.collectAsState()
+    val pendingVipOrder by viewModel.pendingVipOrder.collectAsState()
+    val pendingVipBusy by viewModel.pendingVipBusy.collectAsState()
     var pendingDelete by remember { mutableStateOf<PendingDelete?>(null) }
+    var pendingVipAction by remember { mutableStateOf<PendingVipAction?>(null) }
 
     LaunchedEffect(toastMessage) {
         toastMessage?.let {
@@ -158,8 +162,11 @@ fun MusicUserPage(
                 vipInfo = vipInfo,
                 onEditClick = { navController.navigate(Screens.User.route) },
                 onShopClick = {
-                    showVipPackages = true
-                    viewModel.loadVipPackages()
+                    // 先查有没有待支付的会员订单：有就弹订单信息，没有才打开套餐购买弹层
+                    viewModel.checkPendingVipOrder {
+                        showVipPackages = true
+                        viewModel.loadVipPackages()
+                    }
                 }
             )
         }
@@ -541,6 +548,45 @@ fun MusicUserPage(
         }
     }
 
+    // 待支付会员订单弹窗（点购物车图标时查到有未支付订单）
+    pendingVipOrder?.let { order ->
+        PendingVipOrderDialog(
+            order = order,
+            busy = pendingVipBusy || vipPaying,
+            onPayClick = { pendingVipAction = PendingVipAction.PAY },
+            onCancelClick = { pendingVipAction = PendingVipAction.CANCEL },
+            onDismiss = { viewModel.dismissPendingVipOrder() }
+        )
+    }
+
+    // 待支付订单的操作确认提示框：点「确定」后才真正支付 / 取消
+    pendingVipAction?.let { action ->
+        val isPay = action == PendingVipAction.PAY
+        CustomAlertDialog(
+            title = "提示",
+            onDismiss = { pendingVipAction = null },
+            onConfirm = {
+                pendingVipAction = null
+                if (isPay) {
+                    viewModel.payPendingVipOrder()
+                } else {
+                    // 取消支付成功后重新加载套餐内容并打开购买弹层
+                    viewModel.cancelPendingVipOrder {
+                        showVipPackages = true
+                        viewModel.loadVipPackages()
+                    }
+                }
+            },
+            confirmText = if (isPay) (if (vipPaying) "支付中..." else "确定") else "确定"
+        ) {
+            Text(
+                text = if (isPay) "确定支付该订单吗？" else "确定取消这笔待支付订单吗？",
+                color = Color.Black,
+                fontSize = Dimens.normalFontSize
+            )
+        }
+    }
+
     // 确认支付弹窗（下单成功后弹出，展示套餐名称 + 价格）
     vipOrder?.let { order ->
         CustomAlertDialog(
@@ -693,22 +739,23 @@ private fun UserInfoCard(
                 )
             }
 
-            Image(
-                painter = painterResource(R.drawable.icon_edit),
-                contentDescription = "编辑资料",
-                modifier = Modifier
-                    .size(Dimens.middleIconSize)
-                    .clickable { onEditClick() }
-            )
-
-            // 购买图标：在编辑图标右边，点击弹出会员套餐购买弹窗
-            Spacer(modifier = Modifier.width(Dimens.smallGap))
+            // 购买图标（购物车）：在编辑图标左边，点击先查待支付会员订单，没有则弹会员套餐购买弹窗
             Image(
                 painter = painterResource(R.drawable.icon_shop),
                 contentDescription = "购买会员",
                 modifier = Modifier
                     .size(Dimens.middleIconSize)
                     .clickable { onShopClick() }
+            )
+
+            Spacer(modifier = Modifier.width(Dimens.smallGap))
+
+            Image(
+                painter = painterResource(R.drawable.icon_edit),
+                contentDescription = "编辑资料",
+                modifier = Modifier
+                    .size(Dimens.middleIconSize)
+                    .clickable { onEditClick() }
             )
         }
     }
@@ -1000,12 +1047,12 @@ private fun VipPackageContent(
 
         else -> Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(Dimens.smallGap)
+            verticalArrangement = Arrangement.spacedBy(Dimens.middleGap)
         ) {
             packages.chunked(VIP_PACKAGE_COLUMNS).forEach { rowPackages ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.smallGap)
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.middleGap)
                 ) {
                     rowPackages.forEach { pkg ->
                         VipPackageItem(
@@ -1099,46 +1146,178 @@ private fun VipPackageSheet(
             .fillMaxWidth()
             // 固定弹层高度，避免套餐少时弹层太矮
             .height(Dimens.vipSheetHeight)
-            .navigationBarsPadding()
-            .padding(horizontal = Dimens.middleGap)
-            .padding(top = Dimens.smallGap, bottom = Dimens.middleGap)
+            .background(Color.PageBackground)
     ) {
+        // 标题栏：白色背景
         Text(
             text = "购买会员",
             color = Color.Black,
             fontSize = Dimens.bigFontSize,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(Dimens.middleGap))
-
-        VipPackageContent(
-            packages = packages,
-            loading = loading,
-            selectedId = selectedId,
-            onSelect = onSelect
-        )
-
-        // 撑开剩余空间，让「购买」按钮始终贴在弹层底部
-        Spacer(modifier = Modifier.weight(1f))
-
-        Button(
-            onClick = onPurchase,
-            enabled = !ordering && packages.isNotEmpty(),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(Dimens.btnHeight),
-            shape = RoundedCornerShape(Dimens.btnBorderRadius),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color.Primary,
-                contentColor = Color.White
+                .background(Color.White)
+                .padding(vertical = Dimens.middleGap)
+        )
+
+        // 内容区：灰色背景，套餐之间间隔 middleGap
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .background(Color.PageBackground)
+                .padding(Dimens.middleGap)
+        ) {
+            VipPackageContent(
+                packages = packages,
+                loading = loading,
+                selectedId = selectedId,
+                onSelect = onSelect
             )
+        }
+
+        // 底部按钮区：白色背景（含导航栏内边距）
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color.White)
+                .navigationBarsPadding()
+                .padding(Dimens.middleGap)
+        ) {
+            Button(
+                onClick = onPurchase,
+                enabled = !ordering && packages.isNotEmpty(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(Dimens.btnHeight),
+                // 购买按钮圆角 = 高度的一半（胶囊形）
+                shape = RoundedCornerShape(Dimens.btnHeight / 2),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.Primary,
+                    contentColor = Color.White
+                )
+            ) {
+                Text(
+                    text = if (ordering) "下单中..." else "购买",
+                    fontSize = Dimens.normalFontSize
+                )
+            }
+        }
+    }
+}
+
+/** 待支付会员订单弹窗里的两个操作 */
+private enum class PendingVipAction { PAY, CANCEL }
+
+/**
+ * 待支付会员订单弹窗：展示订单信息，底部「确认支付」「取消支付」两个按钮上下排列
+ * （点击后由页面弹确认提示框，点确定才真正调用接口）
+ */
+@Composable
+private fun PendingVipOrderDialog(
+    order: VipOrder,
+    busy: Boolean,
+    onPayClick: () -> Unit,
+    onCancelClick: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.5f))
+            .clickable { onDismiss() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(fraction = 0.75f)
+                .align(Alignment.Center)
+                .clip(RoundedCornerShape(Dimens.moduleBorderRadius))
+                .background(Color.White)
+                .clickable(enabled = false) {}
+                .padding(Dimens.middleGap),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = if (ordering) "下单中..." else "购买",
-                fontSize = Dimens.normalFontSize
+                text = "待支付订单",
+                color = Color.Black,
+                fontSize = Dimens.bigFontSize,
+                fontWeight = FontWeight.Bold
             )
+            Spacer(modifier = Modifier.height(Dimens.middleGap))
+
+            // 订单信息
+            order.packageName?.takeIf { it.isNotBlank() }?.let { name ->
+                Text(
+                    text = name,
+                    color = Color.Black,
+                    fontSize = Dimens.normalFontSize,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(Dimens.smallGap))
+            }
+            order.priceText.takeIf { it.isNotBlank() }?.let { price ->
+                Text(
+                    text = price,
+                    color = Color.Primary,
+                    fontSize = Dimens.bigFontSize,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(Dimens.smallGap))
+            }
+            order.orderNo?.takeIf { it.isNotBlank() }?.let {
+                Text(
+                    text = "订单号：$it",
+                    color = Color.Secondary,
+                    fontSize = Dimens.normalFontSize,
+                    textAlign = TextAlign.Center
+                )
+            }
+            order.createTime?.takeIf { it.isNotBlank() }?.let {
+                Spacer(modifier = Modifier.height(Dimens.smallGap))
+                Text(
+                    text = "下单时间：$it",
+                    color = Color.Secondary,
+                    fontSize = Dimens.normalFontSize,
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            Spacer(modifier = Modifier.height(Dimens.middleGap))
+
+            // 确认支付按钮
+            Button(
+                onClick = onPayClick,
+                enabled = !busy,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(Dimens.btnHeight),
+                shape = RoundedCornerShape(Dimens.btnHeight / 2),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.Primary,
+                    contentColor = Color.White
+                )
+            ) {
+                Text(text = if (busy) "处理中..." else "确认支付", fontSize = Dimens.normalFontSize)
+            }
+
+            Spacer(modifier = Modifier.height(Dimens.smallGap))
+
+            // 取消支付按钮（与确认支付上下排列）
+            Button(
+                onClick = onCancelClick,
+                enabled = !busy,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(Dimens.btnHeight),
+                shape = RoundedCornerShape(Dimens.btnHeight / 2),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.PageBackground,
+                    contentColor = Color.Black
+                )
+            ) {
+                Text(text = "取消支付", fontSize = Dimens.normalFontSize)
+            }
         }
     }
 }

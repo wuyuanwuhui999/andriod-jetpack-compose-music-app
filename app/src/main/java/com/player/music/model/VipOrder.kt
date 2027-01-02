@@ -8,6 +8,8 @@ import com.google.gson.annotations.SerializedName
  * 下单接口只创建待支付订单（payStatus=0），调用 payVipOrder 后 payStatus=1 并开通/续费会员。
  */
 data class VipOrder(
+    /** 是否有待支付订单（仅 GET /service/pay/getPendingVipOrder 返回） */
+    @SerializedName("hasPendingOrder") val hasPendingOrder: Boolean = false,
     /** 订单号 */
     @SerializedName("orderNo") val orderNo: String? = null,
     /** 支付状态：0=待支付 1=已支付 2=已取消 */
@@ -16,6 +18,8 @@ data class VipOrder(
     @SerializedName("payType") val payType: String? = null,
     /** 支付时间 */
     @SerializedName("payTime") val payTime: String? = null,
+    /** 下单时间（getPendingVipOrder 返回） */
+    @SerializedName("createTime") val createTime: String? = null,
     /** 订单金额（元） */
     @SerializedName("price") val price: Double? = null,
     /** 套餐 ID */

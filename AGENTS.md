@@ -226,7 +226,7 @@ adb logcat -s NetworkLog:* | grep -E "URL|Body"
 - AI 聊天：正文已支持轻量 Markdown 渲染（`ui/components/MarkdownText.kt`：标题/列表/加粗/斜体/行内代码/代码块/链接/引用/分割线，未做表格、图片、HTML）；歌单卡片无收藏/点赞，文档上传未做。
 - 收藏夹「重命名」：页面有编辑图标，但 Android 侧尚未封装 `updateFavoriteDirectory`，点击提示开发中。
 - 后端数据问题：`getModelList` 返回的模型 `type = online`，后端 `_create_chat_model` 不识别，AI 对话会返回 `Error: 不支持的模型类型 online`（服务端问题，与客户端无关）。
-- **会员（VIP）体系**：`/service/pay` 模块已接入 `getUserVipInfo` / `getVipPackageList` / `createVipOrder` / `payVipOrder`（我的页 VIP 标签 + 套餐购买弹层）与单曲购买 `getPendingMusicOrder` / `createMusicOrder` / `payMusicOrder`（播放页 VIP 图标 + 购买弹窗，见 `MusicPlayerViewModel.onVipIconClick`）。`getMusicDetail` 返回 `isVip` / `isPurchased` / `price`；播放页图标：`needVip=1` 才显示，`isVip || isPurchased` 显示 `icon_vip_active`（不可点），否则 `icon_vip`（可点）。仍未做：会员页、到期提醒。
+- **会员（VIP）体系**：`/service/pay` 模块已接入 `getUserVipInfo` / `getVipPackageList` / `createVipOrder` / `payVipOrder` / `getPendingVipOrder` / `cancelVipOrder`（我的页 VIP 标签 + 套餐购买弹层 + 待支付订单弹窗）与单曲购买 `getPendingMusicOrder` / `createMusicOrder` / `payMusicOrder`（播放页 VIP 图标 + 购买弹窗，见 `MusicPlayerViewModel.onVipIconClick`）。`getMusicDetail` 返回 `isVip` / `isPurchased` / `price`；播放页图标：`needVip=1` 才显示，`isVip || isPurchased` 显示 `icon_vip_active`（不可点），否则 `icon_vip`（可点）。仍未做：会员页、到期提醒。
   当前处理方式：`getMusicDetail` 返回的 `localPlayUrl` 为空（说明是会员歌且当前用户不是会员）时，播放地址自动降级用 `localPreviewUrl`（试听地址），并标记 `isPreview=true`，
   试听只有整首一半时长，播完直接下一首、也不参与单曲循环。后续接入会员时要改的就是这一处降级逻辑（判断到有效会员则应拿到完整地址）。
 

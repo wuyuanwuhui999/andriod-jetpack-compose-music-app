@@ -96,6 +96,14 @@ class MusicUserViewModel @Inject constructor(
     /** 是否正在下单 */
     val vipOrdering: StateFlow<Boolean> = _vipOrdering.asStateFlow()
 
+    /** 待支付的会员订单（非空时页面弹窗展示订单信息 + 确认支付 / 取消支付） */
+    private val _pendingVipOrder = MutableStateFlow<VipOrder?>(null)
+    val pendingVipOrder: StateFlow<VipOrder?> = _pendingVipOrder.asStateFlow()
+
+    /** 查询待支付订单 / 取消订单 进行中 */
+    private val _pendingVipBusy = MutableStateFlow(false)
+    val pendingVipBusy: StateFlow<Boolean> = _pendingVipBusy.asStateFlow()
+
     private val _vipPaying = MutableStateFlow(false)
     /** 是否正在支付 */
     val vipPaying: StateFlow<Boolean> = _vipPaying.asStateFlow()
@@ -190,6 +198,66 @@ class MusicUserViewModel @Inject constructor(
     /** 关闭确认支付弹窗（暂不支付） */
     fun cancelVipOrder() {
         _vipOrder.value = null
+    }
+
+    /**
+     * 点购物车图标：先查有没有待支付的会员订单
+     * 有 → 弹窗展示待支付订单（确认支付 / 取消支付）；没有 → 回调打开套餐购买弹层
+     */
+    fun checkPendingVipOrder(onNoPending: () -> Unit) {
+        if (_pendingVipBusy.value) return
+        viewModelScope.launch {
+            _pendingVipBusy.value = true
+            musicRepository.getPendingVipOrder()
+                .onSuccess { order ->
+                    if (order.hasPendingOrder && !order.orderNo.isNullOrBlank()) {
+                        _pendingVipOrder.value = order
+                    } else {
+                        onNoPending()
+                    }
+                }
+                .onFailure { _toastMessage.value = it.message ?: "查询待支付订单失败" }
+            _pendingVipBusy.value = false
+        }
+    }
+
+    /** 待支付订单弹窗：确认支付（payVipOrder） */
+    fun payPendingVipOrder() {
+        val orderNo = _pendingVipOrder.value?.orderNo ?: return
+        if (_vipPaying.value) return
+        viewModelScope.launch {
+            _vipPaying.value = true
+            musicRepository.payVipOrder(orderNo)
+                .onSuccess {
+                    _pendingVipOrder.value = null
+                    _toastMessage.value = "支付成功，会员已开通"
+                    loadVipInfoInternal()
+                }
+                .onFailure { _toastMessage.value = it.message ?: "支付失败" }
+            _vipPaying.value = false
+        }
+    }
+
+    /** 待支付订单弹窗：取消支付（cancelVipOrder），取消成功后回调（页面据此重新加载套餐） */
+    fun cancelPendingVipOrder(onSuccess: () -> Unit) {
+        val orderNo = _pendingVipOrder.value?.orderNo ?: return
+        if (_pendingVipBusy.value) return
+        viewModelScope.launch {
+            _pendingVipBusy.value = true
+            musicRepository.cancelVipOrder(orderNo)
+                .onSuccess {
+                    _pendingVipOrder.value = null
+                    _toastMessage.value = "订单已取消"
+                    onSuccess()
+                }
+                .onFailure { _toastMessage.value = it.message ?: "取消订单失败" }
+            _pendingVipBusy.value = false
+        }
+    }
+
+    /** 关闭待支付订单弹窗 */
+    fun dismissPendingVipOrder() {
+        _pendingVipOrder.value = null
     }
 
     /**
