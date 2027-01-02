@@ -1150,11 +1150,11 @@ private fun VipPackageSheet(
             .height(Dimens.vipSheetHeight)
             .background(Color.PageBackground)
     ) {
-        // 标题栏：白色背景，固定高度 + 文字垂直居中（避免上下内边距把标题顶偏）
+        // 标题栏：白色背景，高度统一用 Dimens.barHeight（与其他对话框标题栏一致），文字垂直居中
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(Dimens.inputHeight)
+                .height(Dimens.barHeight)
                 .background(Color.White),
             contentAlignment = Alignment.Center
         ) {
@@ -1307,7 +1307,7 @@ private fun PendingVipOrderDialog(
                 Text(text = if (busy) "处理中..." else "确认支付", fontSize = Dimens.normalFontSize)
             }
 
-            Spacer(modifier = Modifier.height(Dimens.smallGap))
+            Spacer(modifier = Modifier.height(Dimens.middleGap))
 
             // 取消支付按钮（与确认支付上下排列）
             Button(
